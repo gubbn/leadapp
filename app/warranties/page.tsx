@@ -99,6 +99,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
   const [statusFilter, setStatusFilter] = useState<'all' | WarrantyStatus>('all')
   const [search, setSearch] = useState('')
   const [savingStatusId, setSavingStatusId] = useState('')
+  const [deletingWarrantyId, setDeletingWarrantyId] = useState('')
 
   const loadWarranties = useCallback(async () => {
     setLoading(true)
@@ -333,6 +334,32 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
     setWarrantyMessage(`Warranty renewed. New expiry ${formatShortDate(expiryDate)}.`)
   }
 
+  async function deleteWarranty(warranty: Warranty) {
+    if (deletingWarrantyId || importing || savingStatusId === warranty.id) return
+    const description = `${warranty.customer_name} · ${warranty.product_name} · ${formatShortDate(warranty.expiry_date)}`
+    if (!window.confirm(`Delete this warranty?\n\n${description}\n\nThis permanently removes the warranty.`)) return
+
+    setDeletingWarrantyId(warranty.id)
+    setWarrantyMessage('')
+    setLoadError('')
+    try {
+      const { data, error } = await supabase.from('warranties')
+        .delete().eq('id', warranty.id).select('id').maybeSingle()
+
+      if (error || !data) {
+        setLoadError(error?.message ?? 'The warranty may already have been removed or require delete permission.')
+        return
+      }
+
+      setWarranties((current) => current.filter((item) => item.id !== data.id))
+      setWarrantyMessage('Warranty deleted.')
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'The warranty could not be deleted.')
+    } finally {
+      setDeletingWarrantyId('')
+    }
+  }
+
   return (
     <>
       <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50">
@@ -502,7 +529,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
           </div>
 
           {loadError && !setupRequired ? (
-            <p className="m-4 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-700">
+            <p role="alert" className="m-4 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-700">
               {loadError}
             </p>
           ) : null}
@@ -530,10 +557,13 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
                     <WarrantyTableRow
                       key={warranty.id}
                       warranty={warranty}
-                      saving={savingStatusId === warranty.id}
+                      saving={savingStatusId === warranty.id || deletingWarrantyId === warranty.id}
+                      deleting={deletingWarrantyId === warranty.id}
+                      deleteDisabled={Boolean(deletingWarrantyId) || importing}
                       onStatusChange={(status) =>
                         void updateStatus(warranty, status)
                       }
+                      onDelete={() => void deleteWarranty(warranty)}
                     />
                   ))}
                 </tbody>
@@ -555,11 +585,17 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
 function WarrantyTableRow({
   warranty,
   saving,
+  deleting,
+  deleteDisabled,
   onStatusChange,
+  onDelete,
 }: {
   warranty: Warranty
   saving: boolean
+  deleting: boolean
+  deleteDisabled: boolean
   onStatusChange: (status: WarrantyStatus) => void
+  onDelete: () => void
 }) {
   const days = daysFromToday(warranty.expiry_date)
   const timing = expiryTiming(days)
@@ -614,10 +650,17 @@ function WarrantyTableRow({
             </option>
           ))}
         </select>
-        {warranty.action_status === 'renewed' ? (
-          <button type="button" onClick={() => onStatusChange('renewed')} disabled={saving}
-            className="mt-2 block text-xs font-bold text-red-600 hover:underline disabled:opacity-50">Set new expiry</button>
-        ) : null}
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-2">
+          {warranty.action_status === 'renewed' ? (
+            <button type="button" onClick={() => onStatusChange('renewed')} disabled={saving}
+              className="text-xs font-bold text-red-600 hover:underline disabled:opacity-50">Set new expiry</button>
+          ) : null}
+          <button type="button" onClick={onDelete} disabled={saving || deleteDisabled}
+            aria-label={`Delete warranty for ${warranty.customer_name} · ${warranty.product_name}`}
+            className="text-xs font-bold text-red-700 hover:underline disabled:opacity-50">
+            {deleting ? 'Deleting…' : 'Delete warranty'}
+          </button>
+        </div>
       </td>
     </tr>
   )
