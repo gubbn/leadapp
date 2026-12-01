@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { buildCustomerDigest, customerDigestDate, type CustomerDigestItems } from '@/lib/customerDigest'
-import { customerLookaheadEnd } from '@/lib/maintenanceVisits'
-import { getM365ConfigStatus, sendM365Mail } from '@/lib/m365Graph'
-import { isValidEmail } from '@/lib/marketingImportHelpers'
+import { customerDigestDate } from '@/lib/customerDigest'
+import { loadDigestItems, sendClaimedDigest, type DigestClient } from '@/lib/customerDigestServer'
+import { getM365ConfigStatus } from '@/lib/m365Graph'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
+import type { DigestCadence, DigestPreference } from '@/lib/userSettings'
+import { legacyDigestEmail, verifiedDigestEmail } from '@/lib/userSettingsServer'
 
 export const maxDuration = 60
 
@@ -19,48 +20,64 @@ export async function GET(request: Request) {
   const today = customerDigestDate()
   if (!today) return Response.json({ status: 'outside_schedule' })
 
-  const recipient = process.env.CUSTOMER_DIGEST_RECIPIENT?.trim()
   const client = createSupabaseAdminClient()
-  if (!recipient || !isValidEmail(recipient) || !client || !getM365ConfigStatus().ready) {
-    return Response.json({ error: 'The digest recipient, database or Microsoft 365 is unavailable.' }, { status: 503 })
+  if (!client || !getM365ConfigStatus().ready) {
+    return Response.json({ error: 'The digest database or Microsoft 365 is unavailable.' }, { status: 503 })
   }
 
-  const deliveries = client.from('customer_digest_deliveries')
-  const { data: previous, error: lookupError } = await deliveries.select('status').eq('week_of', today).maybeSingle()
-  if (lookupError) return Response.json({ error: 'Could not check weekly digest delivery.' }, { status: 500 })
-  if (previous) return Response.json({ status: previous.status })
+  const isMonday = new Date(`${today}T00:00:00Z`).getUTCDay() === 1
+  const legacy = isMonday ? legacyDigestEmail() : null
+  const recipients = await digestRecipients(client, isMonday, legacy)
+  if (!recipients) return Response.json({ error: 'Could not resolve the digest recipients.' }, { status: 500 })
+  if (!recipients.size) return Response.json({ status: 'no_recipients' })
 
-  const end = customerLookaheadEnd(today)
-  const { data: rawItems, error: itemsError } = await client.rpc('customer_digest_items', {
-    start_date: today,
-    end_date: end,
-  })
-  const items = rawItems as CustomerDigestItems | null
-  if (itemsError || !Array.isArray(items?.warranties) || !Array.isArray(items.visits)) {
-    return Response.json({ error: 'Could not read the digest items.' }, { status: 500 })
+  const items = await loadDigestItems(client, today)
+  if (!items) return Response.json({ error: 'Could not read the digest items.' }, { status: 500 })
+
+  const results = await Promise.all(Array.from(recipients, ([address, cadence]) =>
+    sendClaimedDigest(client, {
+      address, cadence, today, items, key: `scheduled/${today}`, legacyWeeklyClaim: address === legacy,
+    }),
+  ))
+  const accepted = results.filter((result) => result === 'accepted').length
+  const skipped = results.filter((result) => result === 'already_claimed').length
+  const failed = results.length - accepted - skipped
+  return Response.json({ accepted, skipped, failed }, { status: failed ? 502 : 200 })
+}
+
+async function digestRecipients(client: DigestClient, isMonday: boolean, legacy: string | null) {
+  const recipients = new Map<string, DigestCadence>()
+  if (legacy) recipients.set(legacy, 'weekly')
+
+  let lastId: string | undefined
+  while (true) {
+    let query = client.from('compass_user_settings').select('user_id,digest_cadence').order('user_id').limit(100)
+    if (!legacy) query = query.in('digest_cadence', isMonday ? ['daily', 'weekly'] : ['daily'])
+    if (lastId) query = query.gt('user_id', lastId)
+    const { data, error } = await query
+    if (error) {
+      // Keep the configured weekly digest available until the settings schema is deployed.
+      if (!lastId && (error.code === 'PGRST205' || error.code === '42P01')) return recipients
+      return null
+    }
+
+    const settings = data as { user_id: string; digest_cadence: DigestPreference }[]
+    const accounts = await Promise.all(settings.map(({ user_id }) => client.auth.admin.getUserById(user_id)))
+    for (const [index, account] of accounts.entries()) {
+      if (account.error && account.error.status !== 404) return null
+      const user = account.data.user
+      if (!user) continue
+      const preference = settings[index].digest_cadence
+      if (legacy === user.email?.trim().toLowerCase()) recipients.delete(legacy)
+      const email = verifiedDigestEmail(user)
+      if (email && (preference === 'daily' || (isMonday && preference === 'weekly'))) {
+        recipients.set(email, preference)
+      }
+    }
+
+    if (settings.length < 100) break
+    lastId = settings[settings.length - 1].user_id
   }
 
-  const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()
-  const parsedUrl = configuredUrl && URL.canParse(configuredUrl) ? new URL(configuredUrl) : null
-  const appUrl = parsedUrl?.protocol === 'https:' || parsedUrl?.protocol === 'http:' ? parsedUrl : undefined
-  const digest = buildCustomerDigest(items, today, end, appUrl)
-
-  const { data: claim, error: claimError } = await deliveries
-    .upsert({ week_of: today }, { onConflict: 'week_of', ignoreDuplicates: true })
-    .select('week_of').maybeSingle()
-  if (claimError) return Response.json({ error: 'Could not claim the weekly digest.' }, { status: 500 })
-  if (!claim) return Response.json({ status: 'already_claimed' })
-
-  let status = 'failed'
-  try {
-    const result = await sendM365Mail({ to: recipient, ...digest, signal: AbortSignal.timeout(25_000) })
-    if (result.accepted) status = 'accepted'
-  } catch {
-    // Retain the claim because Graph may have accepted the email before the connection failed.
-  }
-
-  const { error: deliveryError } = await deliveries.update({ status }).eq('week_of', today)
-  if (deliveryError) return Response.json({ error: 'Could not record the digest delivery result.' }, { status: 500 })
-  if (status === 'failed') return Response.json({ error: 'Microsoft 365 acceptance could not be confirmed.' }, { status: 502 })
-  return Response.json({ status, warranties: items.warranties.length, visits: items.visits.length })
+  return recipients
 }

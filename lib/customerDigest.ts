@@ -1,6 +1,7 @@
 import { formatShortDate } from './crm'
 import { CUSTOMER_LOOKAHEAD_DAYS, MAINTENANCE_FREQUENCIES, maintenanceStatusLabel, type MaintenanceVisit } from './maintenanceVisits'
 import { WARRANTY_STATUS_LABELS, warrantyToday, type WarrantyStatus } from './warrantyImportHelpers'
+import type { DigestCadence } from './userSettings'
 
 export type CustomerDigestItems = {
   warranties: {
@@ -15,14 +16,13 @@ export type CustomerDigestItems = {
 const londonHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' })
 
 export function customerDigestDate(now = new Date()) {
-  const today = warrantyToday(now)
-  const isMonday = new Date(`${today}T00:00:00Z`).getUTCDay() === 1
-  return isMonday && londonHour.format(now) === '09' ? today : null
+  return londonHour.format(now) === '09' ? warrantyToday(now) : null
 }
 
 type DigestRow = { customer: string; details: string; date: string; status: string; href?: string }
 
-export function buildCustomerDigest({ warranties, visits }: CustomerDigestItems, start: string, end: string, appUrl?: URL) {
+export function buildCustomerDigest({ warranties, visits }: CustomerDigestItems, start: string, end: string, cadence: DigestCadence, appUrl?: URL, test = false) {
+  const title = `Compass ${cadence} digest`
   const warrantyRows: DigestRow[] = warranties.map((warranty) => ({
     customer: warranty.customer_name,
     details: warranty.product_name,
@@ -38,9 +38,10 @@ export function buildCustomerDigest({ warranties, visits }: CustomerDigestItems,
   }))
 
   return {
-    subject: `Compass weekly digest | ${formatShortDate(start)}`,
+    subject: `${test ? '[Test] ' : ''}${title} | ${formatShortDate(start)}`,
     html: `<div style="font-family:Arial,sans-serif;color:#292524">
-      <h1 style="font-size:24px">Compass weekly digest</h1>
+      <h1 style="font-size:24px">${title}</h1>
+      ${test ? '<p>This is a test email from your Compass settings.</p>' : ''}
       <p>In the next ${CUSTOMER_LOOKAHEAD_DAYS} days · ${formatShortDate(start)} to ${formatShortDate(end)}</p>
       <h2 style="font-size:18px">Expiring warranties</h2>
       ${digestTable(warrantyRows, 'Product', 'Expiry date', 'No warranties expire in this period.')}

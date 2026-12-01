@@ -148,17 +148,24 @@ the following one. The new visit starts as **Action needed to plan**. Stamp a
 visit as **Planned** or **Action needed to plan** on the customer record or in
 the **Upcoming maintenance visits** panel on Today.
 
-Set `CUSTOMER_DIGEST_RECIPIENT` to the recipient address in the Vercel production
-environment. Set `CRON_SECRET` to a random secret and ensure the Microsoft 365
-and Supabase server credentials above are present in the production environment.
-Deploy to production to register the cron jobs from `vercel.json`.
+Apply [`docs/user-settings.sql`](docs/user-settings.sql) for per-account settings
+and delivery tracking. In Compass, open **Settings** to choose Light, Dark, or
+System appearance and turn the email digest off or enable Daily or Weekly
+delivery. Use **Send daily test** or **Send weekly test** to receive a test at
+the verified email address on your account.
 
-The cron jobs check both UTC slots for 9 a.m. UK time each Monday through the
-daylight-saving change. On Vercel Hobby the job runs within the scheduled hour.
-Each email covers today through 30 days ahead and shows the current stamps for
-both warranties and maintenance visits. Supabase records one delivery attempt per
-week. If an attempt stays `claimed` or shows `failed`, check the Vercel logs and
-the sender’s Sent Items before any manual resend.
+For scheduled delivery, set `CRON_SECRET` to a random secret in Vercel Production
+and deploy to register the cron jobs from `vercel.json`. Both scheduled and test
+emails use the configured Microsoft 365 and Supabase server credentials. An
+existing `CUSTOMER_DIGEST_RECIPIENT` is a weekly default that the matching user
+can override in Settings. New subscribers choose their frequency in Compass.
+
+The cron jobs check both UTC slots for 9 a.m. UK time each day through the
+daylight-saving change and include weekly subscribers on Mondays. On Vercel Hobby
+the job runs within the scheduled hour. Each email covers today through 30 days
+ahead and includes the current warranty and maintenance stamps. Supabase records
+one scheduled attempt per recipient per day. If an attempt stays `claimed` or
+shows `failed`, check Vercel logs and the sender’s Sent Items before resending.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

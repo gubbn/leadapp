@@ -125,7 +125,6 @@ const daysUntilSunday = 7 - new Date(`${today}T12:00:00Z`).getUTCDay()
 const endOfWeek = new Date(`${today}T12:00:00Z`)
 endOfWeek.setUTCDate(endOfWeek.getUTCDate() + daysUntilSunday)
 const endOfWeekDate = endOfWeek.toISOString().slice(0, 10)
-const stalledCutoff = Date.now() - 14 * 86400000
 const nurtureCutoff = Date.now() - 10 * 86400000
 const todayLabel = new Intl.DateTimeFormat('en-GB', {
   weekday: 'long',
@@ -311,16 +310,6 @@ export default function TodayWorkspace() {
     return [...datedTasks, ...datedDeals, ...datedContacts, ...customerDates, ...quoteChases]
       .sort((first, second) => (first.dueDate ?? '9999-12-31').localeCompare(second.dueDate ?? '9999-12-31'))
   }, [companies, contacts, quoteDate, quotes, tasks, visibleDeals])
-  const stalledDeals = useMemo(() => {
-    return visibleDeals.filter(
-      (deal) =>
-        normalizeDealStage(deal.stage) !== 'nurture' && (
-          !deal.next_action ||
-          !deal.next_action_due ||
-          new Date(deal.updated_at).getTime() < stalledCutoff
-        ),
-    )
-  }, [visibleDeals])
   const activePipelineDeals = deals.filter((deal) => !['nurture', 'lost', 'won'].includes(normalizeDealStage(deal.stage)))
   const pipelineValue = activePipelineDeals.reduce((sum, deal) => sum + Number(deal.annual_value ?? 0), 0)
   const weightedValue = activePipelineDeals.reduce(
@@ -371,7 +360,7 @@ export default function TodayWorkspace() {
                 Focus on what moves<br className="hidden sm:block" /> the relationship forward.
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-7 text-stone-400">
-                Your priorities, pipeline risks and latest conversations—distilled into one place to act.
+                Your priorities and latest conversations in one place.
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">
@@ -475,28 +464,6 @@ export default function TodayWorkspace() {
               <WeeklyWarrantySection warranties={weeklyWarranties} count={weeklyWarrantyCount} loadError={weeklyWarrantyError} />
               <UpcomingMaintenanceSection />
 
-              <section className="rounded-2xl border border-stone-200 bg-white shadow-[0_12px_40px_rgba(16,19,18,0.05)]">
-                <div className="flex items-center justify-between gap-4 border-b border-stone-100 px-5 py-5">
-                  <SectionTitle icon={<CircleAlert size={18} />} eyebrow="Pipeline health" title="Needs attention" />
-                  <Link href="/sales" className="text-xs font-black text-red-600 hover:text-red-700">View all</Link>
-                </div>
-                <div className="divide-y divide-stone-100 px-5">
-                  {stalledDeals.length ? stalledDeals.slice(0, 5).map((deal) => (
-                    <article key={deal.id} className="group py-4">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <Link href={`/sales/${deal.id}`} className="truncate text-sm font-black text-stone-900 group-hover:text-red-600">{deal.name}</Link>
-                          <p className="mt-1 text-xs text-stone-500">{companyName(deal.companies)} · {stageFor(deal.stage).label}</p>
-                        </div>
-                        <p className="shrink-0 text-sm font-black text-stone-900">{formatCurrency(deal.annual_value)}</p>
-                      </div>
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-amber-800">
-                        <Clock3 size={13} /> {deal.next_action || 'No next action set'} {deal.next_action_due ? `· ${formatShortDate(deal.next_action_due)}` : ''}
-                      </p>
-                    </article>
-                  )) : <div className="py-5"><Empty text="Every open opportunity has a current next action." /></div>}
-                </div>
-              </section>
             </div>
 
             <section className="rounded-2xl border border-stone-200 bg-white shadow-[0_12px_40px_rgba(16,19,18,0.05)] xl:col-span-2">

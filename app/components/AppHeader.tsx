@@ -29,6 +29,7 @@ import {
   Radar,
   ReceiptText,
   SearchCheck,
+  Settings,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -187,6 +188,9 @@ export default function AppHeader() {
         </nav>
 
         <div className="ml-auto hidden items-center gap-2 lg:flex">
+          <Link href="/settings" aria-current={pathname === '/settings' ? 'page' : undefined} className={`nav-trigger ${pathname === '/settings' ? 'nav-trigger-active' : ''}`}>
+            <Settings size={16} /> Settings
+          </Link>
           <Link href="/add" className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-3.5 py-2.5 text-xs font-black text-white shadow-lg shadow-red-950/20 transition hover:bg-red-500">
             <Plus size={15} strokeWidth={3} />
             New lead
@@ -223,6 +227,9 @@ export default function AppHeader() {
                 onNavigate={() => setMobileOpen(false)}
               />
             ))}
+            <Link href="/settings" onClick={() => setMobileOpen(false)} aria-current={pathname === '/settings' ? 'page' : undefined} className={`mobile-nav-row ${pathname === '/settings' ? 'mobile-nav-row-active' : ''}`}>
+              <Settings size={18} /> Settings
+            </Link>
             <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4">
               <Link href="/add" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-black text-white">
                 <Plus size={17} /> New lead
