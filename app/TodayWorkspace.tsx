@@ -23,6 +23,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { formatCurrency, formatShortDate, normalizeDealStage, stageFor } from '@/lib/crm'
 import { daysSinceQuoteAction, isMissingQuoteActionColumns, OPEN_QUOTE_STATUSES, QUOTE_ACTION_COLUMNS, quoteToday, type QuoteActionDates } from '@/lib/quoteActions'
 import { WARRANTY_STATUS_LABELS, warrantyToday, warrantyWeekEnd, type WarrantyStatus } from '@/lib/warrantyImportHelpers'
+import UpcomingMaintenanceSection from './UpcomingMaintenanceSection'
 
 type Company = {
   id: string
@@ -472,6 +473,7 @@ export default function TodayWorkspace() {
               </Link>
 
               <WeeklyWarrantySection warranties={weeklyWarranties} count={weeklyWarrantyCount} loadError={weeklyWarrantyError} />
+              <UpcomingMaintenanceSection />
 
               <section className="rounded-2xl border border-stone-200 bg-white shadow-[0_12px_40px_rgba(16,19,18,0.05)]">
                 <div className="flex items-center justify-between gap-4 border-b border-stone-100 px-5 py-5">

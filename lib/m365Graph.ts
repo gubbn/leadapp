@@ -34,7 +34,7 @@ export function getM365ConfigStatus(): M365ConfigStatus {
   }
 }
 
-export async function getGraphAccessToken() {
+export async function getGraphAccessToken(signal?: AbortSignal) {
   const status = getM365ConfigStatus()
 
   if (!status.ready) {
@@ -56,6 +56,7 @@ export async function getGraphAccessToken() {
     `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`,
     {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
@@ -82,14 +83,16 @@ export async function sendM365Mail({
   html,
   text,
   inlineAttachments = [],
+  signal,
 }: {
   to: string
   subject: string
   html: string
   text?: string
   inlineAttachments?: InlineMailAttachment[]
+  signal?: AbortSignal
 }) {
-  const token = await getGraphAccessToken()
+  const token = await getGraphAccessToken(signal)
   const senderUser = process.env.M365_SENDER_USER?.trim()
 
   if (!senderUser) {
@@ -102,6 +105,7 @@ export async function sendM365Mail({
     )}/sendMail`,
     {
       method: 'POST',
+      signal,
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',

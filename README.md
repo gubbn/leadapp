@@ -69,8 +69,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 The Azure app registration needs Microsoft Graph `Mail.Send` application
 permission with admin consent. Open `/automation` in the app to check setup and
-send a controlled test email. The Supabase service role key is only used on the
-server to write tracking events from email opens and clicks.
+send a controlled test email. Keep the Supabase service role key server-side.
 
 ## AI social content
 
@@ -135,6 +134,31 @@ step and enable sending. Pause nurture when a recipient replies. Follow-ups run
 in order, at most one per quote per day. The lost-quote email uses the recorded
 loss date. A failed or interrupted send is shown on the quote for review and
 does not retry automatically, because Microsoft 365 may already have accepted it.
+
+## Maintenance visits and weekly Compass digest
+
+Apply [`docs/maintenance-visits.sql`](docs/maintenance-visits.sql) in the Compass
+Supabase project after the CRM and warranty scripts. You can reapply it to add
+recurrence to an existing maintenance visit register.
+
+On a customer record, select Weekly, Monthly, Quarterly, or Yearly and enter
+the last completed visit date. Compass calculates the next due date. When the
+visit takes place, use **Record visit** to save its actual date and calculate
+the following one. The new visit starts as **Action needed to plan**. Stamp a
+visit as **Planned** or **Action needed to plan** on the customer record or in
+the **Upcoming maintenance visits** panel on Today.
+
+Set `CUSTOMER_DIGEST_RECIPIENT` to the recipient address in the Vercel production
+environment. Set `CRON_SECRET` to a random secret and ensure the Microsoft 365
+and Supabase server credentials above are present in the production environment.
+Deploy to production to register the cron jobs from `vercel.json`.
+
+The cron jobs check both UTC slots for 9 a.m. UK time each Monday through the
+daylight-saving change. On Vercel Hobby the job runs within the scheduled hour.
+Each email covers today through 30 days ahead and shows the current stamps for
+both warranties and maintenance visits. Supabase records one delivery attempt per
+week. If an attempt stays `claimed` or shows `failed`, check the Vercel logs and
+the sender’s Sent Items before any manual resend.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
 import CompanyLookupLinks from '@/app/components/CompanyLookupLinks'
 import ContactEmailField from '@/app/components/ContactEmailField'
+import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
 import CompanyNotes from './CompanyNotes'
 import { formatCurrency, stageFor } from '@/lib/crm'
 import { isValidEmail } from '@/lib/marketingImportHelpers'
@@ -478,6 +479,8 @@ export default function CompanyDetailPage() {
               onSaved={(accountNotes) => setCompany((current) => current?.id === company.id
                 ? { ...current, account_notes: accountNotes }
                 : current)} />
+
+            <CompanyMaintenanceVisits key={company.id} companyId={company.id} isCustomer={relationshipStatus === 'customer'} />
 
             <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
               <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
