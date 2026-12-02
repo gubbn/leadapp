@@ -3,16 +3,25 @@
 import { loadDigestItems, sendClaimedDigest } from '@/lib/customerDigestServer'
 import { getM365ConfigStatus } from '@/lib/m365Graph'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
-import { isDigestPreference, isThemePreference, type ThemePreference } from '@/lib/userSettings'
+import { ACCOUNT_THEME_KEY, isDigestPreference, isThemePreference } from '@/lib/userSettings'
 import { getSettingsAccount, verifiedDigestEmail } from '@/lib/userSettingsServer'
 import { warrantyToday } from '@/lib/warrantyImportHelpers'
 
-type ActionResult = { message: string; ok?: boolean; theme?: ThemePreference }
+type ActionResult = { message: string; ok?: boolean }
 
-export async function savePreferences(_: ActionResult, form: FormData): Promise<ActionResult> {
-  const theme = form.get('theme')
+export async function saveAppearance(accountId: string, theme: unknown): Promise<ActionResult> {
+  if (!isThemePreference(theme)) return { message: 'Choose a valid appearance.' }
+  const account = await getSettingsAccount()
+  if (!account || account.user.id !== accountId) return { message: 'Your session changed. Refresh Settings and try again.' }
+
+  const { error } = await account.supabase.auth.updateUser({ data: { [ACCOUNT_THEME_KEY]: theme } })
+  if (error) return { message: 'Your appearance could not be saved.' }
+  return { ok: true, message: 'Appearance saved.' }
+}
+
+export async function saveDigestPreferences(_: ActionResult, form: FormData): Promise<ActionResult> {
   const cadence = form.get('digest_cadence')
-  if (!isThemePreference(theme) || !isDigestPreference(cadence)) return { message: 'Choose a valid theme and digest frequency.' }
+  if (!isDigestPreference(cadence)) return { message: 'Choose a valid digest frequency.' }
 
   const account = await getSettingsAccount()
   if (!account || account.user.id !== form.get('account_id')) return { message: 'Your session changed. Refresh Settings and try again.' }
@@ -20,9 +29,9 @@ export async function savePreferences(_: ActionResult, form: FormData): Promise<
 
   const client = createSupabaseAdminClient()
   if (!client) return { message: 'Settings are temporarily unavailable.' }
-  const { error } = await client.from('compass_user_settings').upsert({ user_id: account.user.id, theme, digest_cadence: cadence })
+  const { error } = await client.from('compass_user_settings').upsert({ user_id: account.user.id, digest_cadence: cadence }, { defaultToNull: false })
   if (error) return { message: 'Your settings could not be saved.' }
-  return { ok: true, message: 'Settings saved.', theme }
+  return { ok: true, message: 'Digest settings saved.' }
 }
 
 export async function sendDigestTest(_: ActionResult, form: FormData): Promise<ActionResult> {

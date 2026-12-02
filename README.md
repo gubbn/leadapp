@@ -123,6 +123,12 @@ follow-ups and chases. For offer claim links and lead creation, apply
 [`docs/offer-claimants.sql`](docs/offer-claimants.sql) after the CRM and offers
 scripts.
 
+Apply [`docs/quote-win-values.sql`](docs/quote-win-values.sql) for the Quote
+Tracker's won values. The totals combine the recorded one-off and subscription
+values. Compass stamps newly won quotes and uses UK calendar dates for the
+monthly total. For older wins, fill in **Won on** in the quote record to include
+them in monthly reporting.
+
 For quote nurture, apply [`docs/quote-nurture.sql`](docs/quote-nurture.sql) next
 and configure Microsoft 365 sending and a random `QUOTE_NURTURE_SECRET` in
 `.env.local`. Run `docker compose --profile quote-nurture up --build` to check
@@ -148,11 +154,13 @@ the following one. The new visit starts as **Action needed to plan**. Stamp a
 visit as **Planned** or **Action needed to plan** on the customer record or in
 the **Upcoming maintenance visits** panel on Today.
 
-Apply [`docs/user-settings.sql`](docs/user-settings.sql) for per-account settings
-and delivery tracking. In Compass, open **Settings** to choose Light, Dark, or
-System appearance and turn the email digest off or enable Daily or Weekly
-delivery. Use **Send daily test** or **Send weekly test** to receive a test at
-the verified email address on your account.
+In Compass, open **Settings** to choose Light, Dark, or System appearance. Your
+appearance applies immediately and is saved to your signed-in account.
+
+Apply [`docs/user-settings.sql`](docs/user-settings.sql) for per-account digest
+settings and delivery tracking. In **Settings**, turn the email digest off or
+enable Daily or Weekly delivery. Use **Send daily test** or **Send weekly test**
+to receive a test at the verified email address on your account.
 
 For scheduled delivery, set `CRON_SECRET` to a random secret in Vercel Production
 and deploy to register the cron jobs from `vercel.json`. Both scheduled and test

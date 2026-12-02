@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import AppHeader from '@/app/components/AppHeader'
 import { getM365ConfigStatus } from '@/lib/m365Graph'
-import { isDigestPreference, isThemePreference } from '@/lib/userSettings'
+import { isDigestPreference, isThemePreference, readAccountTheme } from '@/lib/userSettings'
 import { getSettingsAccount, legacyDigestEmail, verifiedDigestEmail } from '@/lib/userSettingsServer'
 import SettingsForm from './SettingsForm'
 
@@ -15,7 +15,7 @@ export default async function SettingsPage() {
   const { user, supabase } = account
   const { data, error } = await supabase.from('compass_user_settings').select('theme,digest_cadence').eq('user_id', user.id).maybeSingle()
   const verifiedEmail = verifiedDigestEmail(user)
-  const theme = isThemePreference(data?.theme) ? data.theme : 'light'
+  const theme = readAccountTheme(user.user_metadata) ?? (isThemePreference(data?.theme) ? data.theme : 'light')
   const cadence = isDigestPreference(data?.digest_cadence) ? data.digest_cadence : verifiedEmail && verifiedEmail === legacyDigestEmail() ? 'weekly' : 'off'
   const settingsReady = !error && Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim())
   const mailReady = settingsReady && getM365ConfigStatus().ready

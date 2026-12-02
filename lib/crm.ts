@@ -33,12 +33,12 @@ export function stageFor(key: string) {
   return dealStages.find((stage) => stage.key === normalized) ?? dealStages[0]
 }
 
-export function formatCurrency(value: number | string | null | undefined) {
+export function formatCurrency(value: number | string | null | undefined, fractionDigits = 0) {
   const amount = Number(value ?? 0)
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency: 'GBP',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: fractionDigits,
   }).format(Number.isFinite(amount) ? amount : 0)
 }
 

@@ -23,6 +23,7 @@ type Quote = QuoteActionDates & {
   subscription_value: number
   chase_due_date: string
   status: string
+  won_on?: string | null
   notes: string | null
   nurture_enabled: boolean
   nurture_steps: Record<string, { days: number; subject: string; body: string }>
@@ -73,6 +74,7 @@ export default function QuoteDetailPage() {
     if (!quote || saving) return
     const form = new FormData(event.currentTarget)
     const status = String(form.get('status'))
+    const wonOn = form.get('won_on')
     const now = new Date()
     setSaving(true); setError(''); setSuccess('')
     const payload = {
@@ -84,6 +86,7 @@ export default function QuoteDetailPage() {
       issued_on: String(form.get('issued_on')),
       chase_due_date: String(form.get('chase_due_date')),
       status,
+      ...(status === 'won' && typeof wonOn === 'string' && wonOn && wonOn !== quote.won_on ? { won_on: wonOn } : {}),
       ...(status === 'chased' && quote.status !== 'chased' && quote.last_chased_on !== undefined
         ? { last_chased_on: quoteToday(now) }
         : {}),
@@ -139,6 +142,9 @@ export default function QuoteDetailPage() {
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <Field label="Quote number"><input required name="quote_number" defaultValue={quote.quote_number} className="form-input" /></Field>
             <Field label="Status"><select name="status" defaultValue={quote.status} className="form-input">{statuses.map((status) => <option key={status} value={status}>{status}</option>)}</select></Field>
+            {quote.status === 'won' && quote.won_on !== undefined ? (
+              <Field label="Won on"><input key={quote.won_on ?? 'undated'} name="won_on" type="date" max={quoteToday()} defaultValue={quote.won_on ?? ''} className="form-input" /></Field>
+            ) : null}
             <Field label="Contact"><select required name="contact_id" defaultValue={quote.contact_id} className="form-input">{contacts.map((contact) => <option key={contact.id} value={contact.id}>{contactName(contact)}</option>)}</select></Field>
             {deals ? <Field label="Opportunity"><select name="deal_id" defaultValue={quote.deal_id ?? ''} className="form-input"><option value="">No linked opportunity</option>{deals.map((deal) => <option key={deal.id} value={deal.id}>{deal.name} · {deal.stage}</option>)}</select></Field> : null}
             <Field label="One-off value (£)"><input name="one_off_value" type="number" min="0" step="0.01" defaultValue={quote.one_off_value} className="form-input" /></Field>

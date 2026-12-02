@@ -25,8 +25,16 @@ type Quote = QuoteActionDates & {
 const quoteColumns = 'id,quote_number,one_off_value,subscription_value,issued_on,chase_due_date,status,companies(id,company_name),contacts(id,first_name,last_name)'
 const statuses = ['issued', 'chased', 'won', 'lost', 'withdrawn']
 
+type WonQuoteValues = {
+  overall: number | string | null
+  this_month: number | string | null
+  without_date: number
+  notice?: string
+}
+
 export default function QuotesPage() {
   const [quotes, setQuotes] = useState<Quote[]>([])
+  const [wonValues, setWonValues] = useState<WonQuoteValues | null>(null)
   const [companies, setCompanies] = useState<Company[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [deals, setDeals] = useState<Deal[]>([])
@@ -40,15 +48,17 @@ export default function QuotesPage() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    const [quotesResult, companiesResult, contactsResult, dealsResult] = await Promise.all([
+    const [quotesResult, companiesResult, contactsResult, dealsResult, wonQuoteValues] = await Promise.all([
       loadQuotes(),
       supabase.from('companies').select('id,company_name').order('company_name'),
       supabase.from('contacts').select('id,first_name,last_name,company_id').eq('is_active', true).order('last_name'),
       loadLinkableDeals(),
+      loadWonQuoteValues(),
     ])
     const firstError = [quotesResult.error, companiesResult.error, contactsResult.error, dealsResult.error].find(Boolean)
     if (firstError) setError(firstError.message)
     setQuotes((quotesResult.data ?? []) as Quote[])
+    setWonValues(wonQuoteValues)
     setCompanies((companiesResult.data ?? []) as Company[])
     setContacts((contactsResult.data ?? []) as Contact[])
     setDeals((dealsResult.data ?? []) as Deal[])
@@ -95,6 +105,7 @@ export default function QuotesPage() {
       setQuotes((current) => current.map((item) => item.id === quote.id
         ? { ...item, ...data }
         : item))
+      if (quote.status === 'won' || status === 'won') setWonValues(await loadWonQuoteValues())
     }
     setSavingId(null)
   }
@@ -118,6 +129,14 @@ export default function QuotesPage() {
       {error ? <p className="mb-6 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p> : null}
       {showForm ? <QuoteForm companies={companies} contacts={contacts} deals={deals} onClose={() => setShowForm(false)} onSaved={load} /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Open quotes" value={totals.open} /><Metric label="Follow-ups due" value={totals.due} urgent={totals.due > 0} /><Metric label="One-off value" value={formatCurrency(totals.oneOff)} /><Metric label="Subscription value" value={formatCurrency(totals.subscriptions)} /></div>
+      <section className="mt-4 grid gap-4 sm:grid-cols-2" aria-label="Won quote values">
+        <Metric label="Won quote value overall" value={wonValues?.overall == null ? '—' : formatCurrency(wonValues.overall, 2)} />
+        <Metric label="Won quote value this month" value={wonValues?.this_month == null ? '—' : formatCurrency(wonValues.this_month, 2)} />
+      </section>
+      {wonValues?.notice ? <p className="mt-3 text-sm text-stone-600">{wonValues.notice}</p> : null}
+      {wonValues && wonValues.without_date > 0 ? (
+        <p className="mt-3 text-sm text-stone-600">Add win dates to {wonValues.without_date === 1 ? '1 won quote' : `${wonValues.without_date} won quotes`} to include them in monthly reporting.</p>
+      ) : null}
       <section className="mt-6 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 p-5">
           <div>
@@ -242,6 +261,28 @@ async function loadQuotes() {
   const withActions = await supabase.from('quotes').select(`${quoteColumns},${QUOTE_ACTION_COLUMNS}`).order('chase_due_date')
   if (!isMissingQuoteActionColumns(withActions.error)) return withActions
   return supabase.from('quotes').select(quoteColumns).order('chase_due_date')
+}
+
+async function loadWonQuoteValues(): Promise<WonQuoteValues> {
+  const { data, error } = await supabase.rpc('won_quote_values').single()
+  if (!error && data) return data as WonQuoteValues
+
+  const unavailable = { overall: null, this_month: null, without_date: 0, notice: 'Won quote values could not be loaded.' }
+  if (error?.code !== 'PGRST202' && error?.code !== '42883') return unavailable
+
+  let overall = 0
+  let lastId: string | undefined
+  while (true) {
+    let query = supabase.from('quotes').select('id,one_off_value,subscription_value').eq('status', 'won').order('id').limit(100)
+    if (lastId) query = query.gt('id', lastId)
+    const { data: rows, error: queryError } = await query
+    if (queryError) return unavailable
+    if (!rows.length) break
+
+    for (const quote of rows) overall += Number(quote.one_off_value ?? 0) + Number(quote.subscription_value ?? 0)
+    lastId = rows.at(-1)?.id
+  }
+  return { overall, this_month: null, without_date: 0, notice: 'Apply docs/quote-win-values.sql in Supabase to enable monthly win reporting.' }
 }
 
 async function loadLinkableDeals() {
