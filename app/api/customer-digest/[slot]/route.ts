@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { customerDigestDate } from '@/lib/customerDigest'
-import { loadDigestItems, sendClaimedDigest, type DigestClient } from '@/lib/customerDigestServer'
+import { DIGEST_DATA_MESSAGES, loadDigestItems, sendClaimedDigest, type DigestClient } from '@/lib/customerDigestServer'
 import { getM365ConfigStatus } from '@/lib/m365Graph'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
 import type { DigestCadence, DigestPreference } from '@/lib/userSettings'
@@ -31,12 +31,12 @@ export async function GET(request: Request) {
   if (!recipients) return Response.json({ error: 'Could not resolve the digest recipients.' }, { status: 500 })
   if (!recipients.size) return Response.json({ status: 'no_recipients' })
 
-  const items = await loadDigestItems(client, today)
-  if (!items) return Response.json({ error: 'Could not read the digest items.' }, { status: 500 })
+  const report = await loadDigestItems(client, today)
+  if (report.failure) return Response.json({ error: DIGEST_DATA_MESSAGES[report.failure] }, { status: 500 })
 
   const results = await Promise.all(Array.from(recipients, ([address, cadence]) =>
     sendClaimedDigest(client, {
-      address, cadence, today, items, key: `scheduled/${today}`, legacyWeeklyClaim: address === legacy,
+      address, cadence, today, items: report.items, key: `scheduled/${today}`, legacyWeeklyClaim: address === legacy,
     }),
   ))
   const accepted = results.filter((result) => result === 'accepted').length

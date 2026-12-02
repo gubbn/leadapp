@@ -1,6 +1,6 @@
 'use server'
 
-import { loadDigestItems, sendClaimedDigest } from '@/lib/customerDigestServer'
+import { DIGEST_DATA_MESSAGES, loadDigestItems, sendClaimedDigest } from '@/lib/customerDigestServer'
 import { getM365ConfigStatus } from '@/lib/m365Graph'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
 import { ACCOUNT_THEME_KEY, isDigestPreference, isThemePreference } from '@/lib/userSettings'
@@ -47,11 +47,11 @@ export async function sendDigestTest(_: ActionResult, form: FormData): Promise<A
   if (!client || !getM365ConfigStatus().ready) return { message: 'Digest email sending is unavailable. Check the Microsoft 365 and database setup.' }
   const now = new Date()
   const today = warrantyToday(now)
-  const items = await loadDigestItems(client, today)
-  if (!items) return { message: 'The digest data could not be loaded.' }
+  const report = await loadDigestItems(client, today)
+  if (report.failure) return { message: DIGEST_DATA_MESSAGES[report.failure] }
 
   const result = await sendClaimedDigest(client, {
-    address, cadence, today, items, key: `test/${cadence}/${now.toISOString().slice(0, 16)}`, test: true,
+    address, cadence, today, items: report.items, key: `test/${cadence}/${now.toISOString().slice(0, 16)}`, test: true,
   })
   if (result === 'accepted') return { ok: true, message: `Microsoft 365 accepted the ${cadence} test for ${address}.` }
   if (result === 'already_claimed') return { message: 'A test of this type was already requested this minute.' }

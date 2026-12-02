@@ -8,14 +8,31 @@ import type { DigestCadence } from './userSettings'
 
 export type DigestClient = NonNullable<ReturnType<typeof createSupabaseAdminClient>>
 
-export async function loadDigestItems(client: DigestClient, today: string) {
-  const { data, error } = await client.rpc('customer_digest_items', {
+type DigestDataFailure = 'credentials' | 'permissions' | 'schema' | 'unavailable'
+type DigestDataResult = { items: CustomerDigestItems; failure: null } | { items: null; failure: DigestDataFailure }
+
+export const DIGEST_DATA_MESSAGES: Record<DigestDataFailure, string> = {
+  credentials: 'Supabase rejected the digest server key. Check SUPABASE_SERVICE_ROLE_KEY in Vercel Production.',
+  permissions: 'The digest server does not have permission to read the report. Check the Supabase server key and report grants.',
+  schema: 'The digest database setup is incomplete. Check that the warranty and maintenance migrations ran in the Compass Supabase project.',
+  unavailable: 'The digest report is temporarily unavailable. Check the Compass server logs for details.',
+}
+
+export async function loadDigestItems(client: DigestClient, today: string): Promise<DigestDataResult> {
+  const { data, error, status } = await client.rpc('customer_digest_items', {
     start_date: today,
     end_date: customerLookaheadEnd(today),
   })
   const items = data as CustomerDigestItems | null
-  if (error || !Array.isArray(items?.warranties) || !Array.isArray(items.visits)) return null
-  return items
+  if (!error && Array.isArray(items?.warranties) && Array.isArray(items.visits)) return { items, failure: null }
+
+  const code = error?.code
+  let failure: DigestDataFailure = 'unavailable'
+  if (code === '42501') failure = 'permissions'
+  else if (status === 401) failure = 'credentials'
+  else if (['PGRST202', 'PGRST204', 'PGRST205', '42883', '42P01', '42703'].includes(code ?? '')) failure = 'schema'
+  console.error('Compass digest report unavailable', { failure, status, code })
+  return { items: null, failure }
 }
 
 export async function sendClaimedDigest(client: DigestClient, {
