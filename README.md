@@ -171,8 +171,11 @@ can override in Settings. New subscribers choose their frequency in Compass.
 The cron jobs check both UTC slots for 9 a.m. UK time each day through the
 daylight-saving change and include weekly subscribers on Mondays. On Vercel Hobby
 the job runs within the scheduled hour. Each email covers today through 30 days
-ahead and includes the current warranty and maintenance stamps. Supabase records
-one scheduled attempt per recipient per day. If an attempt stays `claimed` or
+ahead and includes the current warranty and maintenance stamps. The weekly digest
+groups this week's visits by planning status and lists Today actions due through
+Sunday. The daily digest lists Today actions due today, open quotes due for a
+follow-up, and quotes approaching their 14-day expiry in the next seven days.
+Supabase records one scheduled attempt per recipient per day. If it stays `claimed` or
 shows `failed`, check Vercel logs and the sender’s Sent Items before resending.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.

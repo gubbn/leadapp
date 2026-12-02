@@ -47,7 +47,7 @@ export async function sendDigestTest(_: ActionResult, form: FormData): Promise<A
   if (!client || !getM365ConfigStatus().ready) return { message: 'Digest email sending is unavailable. Check the Microsoft 365 and database setup.' }
   const now = new Date()
   const today = warrantyToday(now)
-  const report = await loadDigestItems(client, today)
+  const report = await loadDigestItems(client, today, [cadence])
   if (report.failure) return { message: DIGEST_DATA_MESSAGES[report.failure] }
 
   const result = await sendClaimedDigest(client, {

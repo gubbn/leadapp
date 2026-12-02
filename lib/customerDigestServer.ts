@@ -1,9 +1,10 @@
 import 'server-only'
 
-import { buildCustomerDigest, type CustomerDigestItems } from './customerDigest'
+import { buildCustomerDigest, digestWeek, type CustomerDigestItems, type CustomerDigestReport } from './customerDigest'
 import { customerLookaheadEnd } from './maintenanceVisits'
 import { sendM365Mail } from './m365Graph'
 import type { createSupabaseAdminClient } from './supabaseAdmin'
+import { buildTodayActions, loadTodayQueue } from './todayActions'
 import type { DigestCadence } from './userSettings'
 
 export type DigestClient = NonNullable<ReturnType<typeof createSupabaseAdminClient>>
@@ -14,19 +15,23 @@ type DigestDataResult = { items: CustomerDigestItems; failure: null } | { items:
 export const DIGEST_DATA_MESSAGES: Record<DigestDataFailure, string> = {
   credentials: 'Supabase rejected the digest server key. Check SUPABASE_SERVICE_ROLE_KEY in Vercel Production.',
   permissions: 'The digest server does not have permission to read the report. Check the Supabase server key and report grants.',
-  schema: 'The digest database setup is incomplete. Check that the warranty and maintenance migrations ran in the Compass Supabase project.',
+  schema: 'The digest database setup is incomplete. Check the CRM, warranty and maintenance migrations in the Compass Supabase project.',
   unavailable: 'The digest report is temporarily unavailable. Check the Compass server logs for details.',
 }
 
-export async function loadDigestItems(client: DigestClient, today: string): Promise<DigestDataResult> {
-  const { data, error, status } = await client.rpc('customer_digest_items', {
-    start_date: today,
-    end_date: customerLookaheadEnd(today),
-  })
-  const items = data as CustomerDigestItems | null
-  if (!error && Array.isArray(items?.warranties) && Array.isArray(items.visits)) return { items, failure: null }
+export async function loadDigestItems(client: DigestClient, today: string, cadences: DigestCadence[]): Promise<DigestDataResult> {
+  const start = cadences.includes('weekly') ? digestWeek(today).start : today
+  const [report, queue] = await Promise.all([
+    client.rpc('customer_digest_items', { start_date: start, end_date: customerLookaheadEnd(today) }),
+    loadTodayQueue(client),
+  ])
+  const items = report.data as CustomerDigestReport | null
+  if (!report.error && !queue.error && Array.isArray(items?.warranties) && Array.isArray(items.visits)) {
+    return { items: { ...items, todayActions: buildTodayActions(queue, today), quotes: queue.quotes }, failure: null }
+  }
 
-  const code = error?.code
+  const code = (report.error ?? queue.error)?.code
+  const status = report.status
   let failure: DigestDataFailure = 'unavailable'
   if (code === '42501') failure = 'permissions'
   else if (status === 401) failure = 'credentials'

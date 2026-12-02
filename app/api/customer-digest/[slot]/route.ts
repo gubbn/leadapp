@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   if (!recipients) return Response.json({ error: 'Could not resolve the digest recipients.' }, { status: 500 })
   if (!recipients.size) return Response.json({ status: 'no_recipients' })
 
-  const report = await loadDigestItems(client, today)
+  const report = await loadDigestItems(client, today, [...recipients.values()])
   if (report.failure) return Response.json({ error: DIGEST_DATA_MESSAGES[report.failure] }, { status: 500 })
 
   const results = await Promise.all(Array.from(recipients, ([address, cadence]) =>
