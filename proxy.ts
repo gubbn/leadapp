@@ -17,6 +17,7 @@ export async function proxy(request: NextRequest) {
     pathname === '/api/quote-nurture/run' ||
     pathname === '/api/customer-digest/0800' ||
     pathname === '/api/customer-digest/0900' ||
+    pathname === '/api/customer-digest/check' ||
     pathname.startsWith('/_next') ||
     pathname === '/favicon.ico'
 

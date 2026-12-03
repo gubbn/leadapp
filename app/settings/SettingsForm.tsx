@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from 'react'
 import { Mail, Monitor, Moon, Sun } from 'lucide-react'
 import { useWorkspaceTheme } from '@/app/components/WorkspaceTheme'
-import type { DigestPreference, ThemePreference } from '@/lib/userSettings'
+import { DEFAULT_DIGEST_TIME, type DigestTimes, type ThemePreference } from '@/lib/userSettings'
 import { saveAppearance, saveDigestPreferences, sendDigestTest } from './actions'
 
 const appearance = [
@@ -14,11 +14,15 @@ const appearance = [
 
 const card = 'rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6'
 const secondaryButton = 'rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-bold text-stone-800 hover:bg-stone-50 disabled:opacity-50'
+const digestSchedules = [
+  { kind: 'daily', label: 'Daily digest', day: 'Every day' },
+  { kind: 'weekly', label: 'Weekly digest', day: 'Mondays' },
+] as const
 
-export default function SettingsForm({ accountId, theme, cadence, verifiedEmail, settingsReady, mailReady, scheduleReady }: {
+export default function SettingsForm({ accountId, theme, times, verifiedEmail, settingsReady, mailReady, scheduleReady }: {
   accountId: string
   theme: ThemePreference
-  cadence: DigestPreference
+  times: DigestTimes
   verifiedEmail: string | null
   settingsReady: boolean
   mailReady: boolean
@@ -29,7 +33,8 @@ export default function SettingsForm({ accountId, theme, cadence, verifiedEmail,
   const [selectedTheme, setSelectedTheme] = useState(theme)
   const [themeResult, setThemeResult] = useState<{ message: string; ok?: boolean } | null>(null)
   const [savingTheme, startThemeSave] = useTransition()
-  const [selectedCadence, setSelectedCadence] = useState(verifiedEmail ? cadence : 'off')
+  const [enabled, setEnabled] = useState({ daily: Boolean(verifiedEmail && times.daily), weekly: Boolean(verifiedEmail && times.weekly) })
+  const [sendTimes, setSendTimes] = useState({ daily: times.daily ?? DEFAULT_DIGEST_TIME, weekly: times.weekly ?? DEFAULT_DIGEST_TIME })
   const updateTheme = useWorkspaceTheme()
 
   function chooseTheme(value: ThemePreference) {
@@ -71,15 +76,21 @@ export default function SettingsForm({ accountId, theme, cadence, verifiedEmail,
         <fieldset disabled={saving || !settingsReady} className={card}>
           <legend className="sr-only">Email digest</legend>
           <h2 className="flex items-center gap-2 text-lg font-black text-stone-950"><Mail size={19} aria-hidden="true" /> Email digest</h2>
-          <p className="mt-2 text-sm text-stone-600">Get the next 30 days of warranty expiries and maintenance visits, with their current statuses.</p>
-          <label className="mt-4 block text-sm font-bold text-stone-800">
-            Frequency
-            <select name="digest_cadence" value={selectedCadence} onChange={(event) => setSelectedCadence(event.currentTarget.value as DigestPreference)} className="form-input mt-1">
-              <option value="off">Off</option>
-              <option value="daily" disabled={!verifiedEmail}>Daily at 9 a.m. UK time</option>
-              <option value="weekly" disabled={!verifiedEmail}>Mondays at 9 a.m. UK time</option>
-            </select>
-          </label>
+          <p className="mt-2 text-sm text-stone-600">Choose when to receive each digest. Send times use UK time, including when the clocks change.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {digestSchedules.map(({ kind, label, day }) => (
+              <div key={kind} className="rounded-xl border border-stone-200 p-3">
+                <label className="flex items-center gap-2 text-sm font-bold text-stone-800">
+                  <input type="checkbox" name={`${kind}_enabled`} disabled={!verifiedEmail} checked={enabled[kind]} onChange={(event) => setEnabled({ ...enabled, [kind]: event.currentTarget.checked })} className="accent-red-600" />
+                  {label}
+                </label>
+                <label className="mt-3 block text-sm text-stone-700">
+                  {day} at <span className="sr-only">({label})</span>
+                  <input type="time" name={`${kind}_time`} required={enabled[kind]} disabled={!enabled[kind]} value={sendTimes[kind]} onChange={(event) => setSendTimes({ ...sendTimes, [kind]: event.currentTarget.value })} className="form-input mt-1" />
+                </label>
+              </div>
+            ))}
+          </div>
           {!verifiedEmail ? <p className="mt-3 text-sm text-stone-600">Verify your account email to receive the digest.</p> : null}
           {!settingsReady ? <p role="alert" className="mt-3 text-sm text-amber-900">Digest preferences need database setup before they can be saved.</p> : null}
           {settingsReady && !scheduleReady ? <p className="mt-3 text-sm text-amber-900">Scheduled delivery is awaiting server setup.</p> : null}

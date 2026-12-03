@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import MaintenanceStatusControl from '@/app/components/MaintenanceStatusControl'
 import { formatShortDate } from '@/lib/crm'
-import { isMaintenanceSchemaMissing, MAINTENANCE_FREQUENCIES, MAINTENANCE_VISIT_COLUMNS, sameMaintenanceCycle, type MaintenanceFrequency, type MaintenanceVisit } from '@/lib/maintenanceVisits'
+import { isMaintenancePlanningColumnMissing, isMaintenanceSchemaMissing, MAINTENANCE_BOOKING_UNAVAILABLE, MAINTENANCE_FREQUENCIES, MAINTENANCE_VISIT_COLUMNS, MAINTENANCE_VISIT_PLANNING_COLUMNS, sameMaintenanceCycle, type MaintenanceFrequency, type MaintenanceVisit } from '@/lib/maintenanceVisits'
 import { supabase } from '@/lib/supabaseClient'
 import { parseWarrantyDate, warrantyToday } from '@/lib/warrantyImportHelpers'
 
@@ -19,6 +19,8 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [schemaMissing, setSchemaMissing] = useState(false)
+  const [planningDatesAvailable, setPlanningDatesAvailable] = useState(false)
+  const [planningNewVisit, setPlanningNewVisit] = useState(false)
   const [editor, setEditor] = useState<VisitEditor | null>(null)
   const [frequency, setFrequency] = useState<MaintenanceFrequency | ''>('')
   const [saving, setSaving] = useState(false)
@@ -34,18 +36,25 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
 
     async function loadVisits() {
       try {
-        const { data, error } = await supabase.from('maintenance_visits')
-          .select(MAINTENANCE_VISIT_COLUMNS)
+        const load = (columns: string) => supabase.from('maintenance_visits')
+          .select(columns)
           .eq('company_id', companyId)
           .order('next_visit_date')
           .order('id')
           .abortSignal(controller.signal)
+          .overrideTypes<MaintenanceVisit[], { merge: false }>()
+        const withDates = await load(MAINTENANCE_VISIT_PLANNING_COLUMNS)
+        const { data, error } = isMaintenancePlanningColumnMissing(withDates.error) && !controller.signal.aborted
+          ? await load(MAINTENANCE_VISIT_COLUMNS)
+          : withDates
         if (controller.signal.aborted) return
         if (error) {
           if (isMaintenanceSchemaMissing(error.code)) setSchemaMissing(true)
           else setLoadError(true)
+        } else {
+          setPlanningDatesAvailable(!withDates.error)
+          setVisits(data ?? [])
         }
-        else setVisits(data ?? [])
       } catch {
         if (!controller.signal.aborted) setLoadError(true)
       } finally {
@@ -85,6 +94,12 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
       setSaveError('Enter a date after the last recorded visit.')
       return
     }
+    const planned = editor.mode === 'new' && form.has('planned')
+    const plannedFor = planned ? parseWarrantyDate(String(form.get('planned_for') ?? '')) : null
+    if (planned && !plannedFor) {
+      setSaveError('Enter a valid planned visit date.')
+      return
+    }
 
     setSaving(true)
     try {
@@ -103,22 +118,22 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
           ? update.eq('last_visit_date', editingVisit.last_visit_date)
           : update.is('last_visit_date', null)
       } else {
-        query = table.insert({ ...values, company_id: companyId, planned: form.has('planned') })
+        query = table.insert({ ...values, company_id: companyId, planned, ...(planned ? { planned_for: plannedFor } : {}) })
       }
-      const { data, error } = await query.select(MAINTENANCE_VISIT_COLUMNS).maybeSingle()
+      const columns = planningDatesAvailable || planned ? MAINTENANCE_VISIT_PLANNING_COLUMNS : MAINTENANCE_VISIT_COLUMNS
+      const { data: saved, error } = await query.select(columns).maybeSingle<MaintenanceVisit>()
       if (error) {
-        setSaveError('The maintenance visit could not be saved.')
+        setSaveError(isMaintenancePlanningColumnMissing(error) ? MAINTENANCE_BOOKING_UNAVAILABLE : 'The maintenance visit could not be saved.')
         return
       }
-      if (!data) {
+      if (!saved) {
         setSaveError('This visit changed. Refresh the customer record and try again.')
         return
       }
-      const saved: MaintenanceVisit = data
       setVisits((current) => {
         const updated = editingVisit ? current.map((visit) => {
           if (visit.id !== saved.id) return visit
-          return sameMaintenanceCycle(visit, saved) ? { ...saved, planned: visit.planned } : saved
+          return sameMaintenanceCycle(visit, saved) ? { ...saved, planned: visit.planned, planned_for: visit.planned_for } : saved
         }) : [...current, saved]
         return updated.sort((a, b) => a.next_visit_date.localeCompare(b.next_visit_date) || a.id.localeCompare(b.id))
       })
@@ -133,11 +148,14 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
   function openEditor(next: VisitEditor | null) {
     setSaveError('')
     setFrequency(next && 'visit' in next ? next.visit.frequency ?? '' : '')
+    setPlanningNewVisit(false)
     setEditor(next)
   }
 
   function saveStatus(saved: MaintenanceVisit) {
-    setVisits((current) => current.map((visit) => sameMaintenanceCycle(visit, saved) ? { ...visit, planned: saved.planned } : visit))
+    setVisits((current) => current.map((visit) => sameMaintenanceCycle(visit, saved)
+      ? { ...visit, planned: saved.planned, planned_for: saved.planned_for }
+      : visit))
   }
 
   if (!showSection) return null
@@ -208,7 +226,13 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
             ) : null}
             {editor.mode === 'new' ? (
               <label className="flex items-center gap-2 text-sm font-bold text-stone-700 sm:col-span-2">
-                <input type="checkbox" name="planned" className="accent-red-600" /> {frequency ? 'Next visit is planned' : 'Visit is planned'}
+                <input type="checkbox" name="planned" checked={planningNewVisit} onChange={(event) => setPlanningNewVisit(event.currentTarget.checked)} className="accent-red-600" /> {frequency ? 'Next visit is planned' : 'Visit is planned'}
+              </label>
+            ) : null}
+            {editor.mode === 'new' && planningNewVisit ? (
+              <label className="text-sm font-bold text-stone-700">
+                Planned visit date
+                <input type="date" name="planned_for" required className="form-input mt-1" />
               </label>
             ) : null}
           </fieldset>

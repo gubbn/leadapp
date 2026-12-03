@@ -1,7 +1,7 @@
 import { formatShortDate } from './crm'
 import { CUSTOMER_LOOKAHEAD_DAYS, MAINTENANCE_FREQUENCIES, maintenanceStatusLabel, type MaintenanceVisit } from './maintenanceVisits'
 import { addDays, companyName, dueTodayQuotes, type NextAction, type Quote } from './todayActions'
-import { WARRANTY_STATUS_LABELS, warrantyToday, warrantyWeekEnd, type WarrantyStatus } from './warrantyImportHelpers'
+import { WARRANTY_STATUS_LABELS, warrantyWeekEnd, type WarrantyStatus } from './warrantyImportHelpers'
 import type { DigestCadence } from './userSettings'
 
 export type CustomerDigestReport = {
@@ -11,16 +11,10 @@ export type CustomerDigestReport = {
     expiry_date: string
     action_status: WarrantyStatus | null
   }[]
-  visits: (Pick<MaintenanceVisit, 'company_id' | 'frequency' | 'details' | 'planned'> & { company_name: string; visit_date: string })[]
+  visits: (Pick<MaintenanceVisit, 'company_id' | 'frequency' | 'details' | 'planned' | 'planned_for'> & { company_name: string; visit_date: string })[]
 }
 
 export type CustomerDigestItems = CustomerDigestReport & { todayActions: NextAction[]; quotes: Quote[] }
-
-const londonHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' })
-
-export function customerDigestDate(now = new Date()) {
-  return londonHour.format(now) === '09' ? warrantyToday(now) : null
-}
 
 type DigestRow = { label: string; details: string; date: string; status: string; href?: string }
 
@@ -40,8 +34,12 @@ export function buildCustomerDigest(items: CustomerDigestItems, start: string, e
   }))
   const visitRows = items.visits.map((visit) => ({
     label: visit.company_name,
-    details: [visit.frequency ? MAINTENANCE_FREQUENCIES[visit.frequency] : null, visit.details].filter(Boolean).join(' · ') || 'Maintenance visit',
-    date: visit.visit_date,
+    details: [
+      visit.frequency ? MAINTENANCE_FREQUENCIES[visit.frequency] : null,
+      visit.details,
+      visit.planned_for && visit.planned_for !== visit.visit_date ? `Due ${formatShortDate(visit.visit_date)}` : null,
+    ].filter(Boolean).join(' · ') || 'Maintenance visit',
+    date: visit.planned_for ?? visit.visit_date,
     status: maintenanceStatusLabel(visit.planned),
     href: appUrl && new URL(`/companies/${encodeURIComponent(visit.company_id)}#maintenance-visits`, appUrl).href,
     planned: visit.planned,

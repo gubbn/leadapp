@@ -3,7 +3,7 @@
 import { DIGEST_DATA_MESSAGES, loadDigestItems, sendClaimedDigest } from '@/lib/customerDigestServer'
 import { getM365ConfigStatus } from '@/lib/m365Graph'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
-import { ACCOUNT_THEME_KEY, isDigestPreference, isThemePreference } from '@/lib/userSettings'
+import { ACCOUNT_THEME_KEY, isDigestTime, isDigestTimesSchemaMissing, isThemePreference } from '@/lib/userSettings'
 import { getSettingsAccount, verifiedDigestEmail } from '@/lib/userSettingsServer'
 import { warrantyToday } from '@/lib/warrantyImportHelpers'
 
@@ -20,16 +20,25 @@ export async function saveAppearance(accountId: string, theme: unknown): Promise
 }
 
 export async function saveDigestPreferences(_: ActionResult, form: FormData): Promise<ActionResult> {
-  const cadence = form.get('digest_cadence')
-  if (!isDigestPreference(cadence)) return { message: 'Choose a valid digest frequency.' }
+  const daily = form.has('daily_enabled') ? form.get('daily_time') : null
+  const weekly = form.has('weekly_enabled') ? form.get('weekly_time') : null
+  if ((form.has('daily_enabled') && !isDigestTime(daily)) || (form.has('weekly_enabled') && !isDigestTime(weekly))) {
+    return { message: 'Enter a send time for each enabled digest.' }
+  }
 
   const account = await getSettingsAccount()
   if (!account || account.user.id !== form.get('account_id')) return { message: 'Your session changed. Refresh Settings and try again.' }
-  if (cadence !== 'off' && !verifiedDigestEmail(account.user)) return { message: 'Verify your account email to enable the digest.' }
+  if ((daily || weekly) && !verifiedDigestEmail(account.user)) return { message: 'Verify your account email to enable the digest.' }
 
   const client = createSupabaseAdminClient()
   if (!client) return { message: 'Settings are temporarily unavailable.' }
-  const { error } = await client.from('compass_user_settings').upsert({ user_id: account.user.id, digest_cadence: cadence }, { defaultToNull: false })
+  const { error } = await client.from('compass_user_settings').upsert({
+    user_id: account.user.id,
+    digest_cadence: weekly ? 'weekly' : daily ? 'daily' : 'off',
+    daily_digest_time: daily,
+    weekly_digest_time: weekly,
+  }, { defaultToNull: false })
+  if (isDigestTimesSchemaMissing(error)) return { message: 'Digest send times need the latest database update.' }
   if (error) return { message: 'Your settings could not be saved.' }
   return { ok: true, message: 'Digest settings saved.' }
 }

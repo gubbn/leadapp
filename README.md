@@ -145,22 +145,23 @@ does not retry automatically, because Microsoft 365 may already have accepted it
 
 Apply [`docs/maintenance-visits.sql`](docs/maintenance-visits.sql) in the Compass
 Supabase project after the CRM and warranty scripts. You can reapply it to add
-recurrence to an existing maintenance visit register.
+recurrence and booked dates to an existing maintenance visit register.
 
 On a customer record, select Weekly, Monthly, Quarterly, or Yearly and enter
 the last completed visit date. Compass calculates the next due date. When the
 visit takes place, use **Record visit** to save its actual date and calculate
-the following one. The new visit starts as **Action needed to plan**. Stamp a
-visit as **Planned** or **Action needed to plan** on the customer record or in
-the **Upcoming maintenance visits** panel on Today.
+the following one. The new visit starts as **Action needed to plan**. Use
+**Mark as planned** on the customer record or on Today and enter the booked
+visit date. The customer record and Today show it alongside the due date.
 
 In Compass, open **Settings** to choose Light, Dark, or System appearance. Your
 appearance applies immediately and is saved to your signed-in account.
 
-Apply [`docs/user-settings.sql`](docs/user-settings.sql) for per-account digest
-settings and delivery tracking. In **Settings**, turn the email digest off or
-enable Daily or Weekly delivery. Use **Send daily test** or **Send weekly test**
-to receive a test at the verified email address on your account.
+Apply or reapply [`docs/user-settings.sql`](docs/user-settings.sql) for per-account
+digest settings and delivery tracking. In **Settings**, enable Daily and Weekly
+independently and choose a UK send time for each. Weekly sends on Mondays. Existing
+subscriptions keep their cadence at 09:00. Use **Send daily test** or **Send weekly
+test** to send a test immediately to your verified account email.
 
 For scheduled delivery, set `CRON_SECRET` to a random secret in Vercel Production
 and deploy to register the cron jobs from `vercel.json`. Both scheduled and test
@@ -168,15 +169,22 @@ emails use the configured Microsoft 365 and Supabase server credentials. An
 existing `CUSTOMER_DIGEST_RECIPIENT` is a weekly default that the matching user
 can override in Settings. New subscribers choose their frequency in Compass.
 
-The cron jobs check both UTC slots for 9 a.m. UK time each day through the
-daylight-saving change and include weekly subscribers on Mondays. On Vercel Hobby
-the job runs within the scheduled hour. Each email covers today through 30 days
-ahead and includes the current warranty and maintenance stamps. The weekly digest
+For custom send times, add two secrets in the Compass project's Supabase Vault.
+Use the production Compass URL followed by `/api/customer-digest/check` for
+`compass_digest_endpoint`, and use the same value as Vercel Production's
+`CRON_SECRET` for `compass_cron_secret`. Run
+[`docs/digest-scheduler.sql`](docs/digest-scheduler.sql) in Supabase SQL Editor.
+Supabase checks for due digests every five minutes. The existing Vercel jobs
+continue to check the 09:00 UK slot.
+
+Each email covers today through 30 days ahead and includes the current warranty
+and maintenance stamps. The weekly digest
 groups this week's visits by planning status and lists Today actions due through
 Sunday. The daily digest lists Today actions due today, open quotes due for a
 follow-up, and quotes approaching their 14-day expiry in the next seven days.
-Supabase records one scheduled attempt per recipient per day. If it stays `claimed` or
-shows `failed`, check Vercel logs and the sender’s Sent Items before resending.
+Supabase records one scheduled attempt per recipient, digest type and day. If a
+delivery stays `claimed` or shows `failed`, check Vercel logs and the sender’s Sent
+Items before resending.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

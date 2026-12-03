@@ -3,7 +3,7 @@ import { Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import MaintenanceStatusControl from '@/app/components/MaintenanceStatusControl'
 import { formatShortDate } from '@/lib/crm'
-import { CUSTOMER_LOOKAHEAD_DAYS, customerLookaheadEnd, isMaintenanceSchemaMissing, MAINTENANCE_FREQUENCIES, MAINTENANCE_VISIT_COLUMNS, sameMaintenanceCycle, type MaintenanceVisit, type UpcomingMaintenanceVisit } from '@/lib/maintenanceVisits'
+import { CUSTOMER_LOOKAHEAD_DAYS, customerLookaheadEnd, isMaintenancePlanningColumnMissing, isMaintenanceSchemaMissing, MAINTENANCE_FREQUENCIES, MAINTENANCE_VISIT_COLUMNS, MAINTENANCE_VISIT_PLANNING_COLUMNS, sameMaintenanceCycle, type MaintenanceVisit, type UpcomingMaintenanceVisit } from '@/lib/maintenanceVisits'
 import { supabase } from '@/lib/supabaseClient'
 import { warrantyToday } from '@/lib/warrantyImportHelpers'
 
@@ -47,17 +47,18 @@ function MaintenanceVisitList({ overdue, onSchemaMissing }: {
       const start = warrantyToday()
       const first = page * pageSize
       try {
-        const query = supabase.from('maintenance_visits')
-          .select(`${MAINTENANCE_VISIT_COLUMNS},companies!inner(company_name)`, { count: 'exact' })
-        const dateRange = overdue
-          ? query.lt('next_visit_date', start)
-          : query.gte('next_visit_date', start).lte('next_visit_date', customerLookaheadEnd(start))
-        const result = await dateRange
-          .order('next_visit_date')
-          .order('id')
-          .range(first, first + pageSize - 1)
-          .abortSignal(controller.signal)
-          .overrideTypes<UpcomingMaintenanceVisit[], { merge: false }>()
+        const load = (columns: string) => {
+          const query = supabase.from('maintenance_visits').select(`${columns},companies!inner(company_name)`, { count: 'exact' })
+          const dateRange = overdue
+            ? query.lt('next_visit_date', start)
+            : query.gte('next_visit_date', start).lte('next_visit_date', customerLookaheadEnd(start))
+          return dateRange.order('next_visit_date').order('id').range(first, first + pageSize - 1)
+            .abortSignal(controller.signal).overrideTypes<UpcomingMaintenanceVisit[], { merge: false }>()
+        }
+        const withDates = await load(MAINTENANCE_VISIT_PLANNING_COLUMNS)
+        const result = isMaintenancePlanningColumnMissing(withDates.error) && !controller.signal.aborted
+          ? await load(MAINTENANCE_VISIT_COLUMNS)
+          : withDates
         if (controller.signal.aborted) return
         if (result.error) {
           if (isMaintenanceSchemaMissing(result.error.code)) onSchemaMissing(true)
@@ -84,7 +85,9 @@ function MaintenanceVisitList({ overdue, onSchemaMissing }: {
   }
 
   function saveStatus(saved: MaintenanceVisit) {
-    setVisits((current) => current.map((visit) => sameMaintenanceCycle(visit, saved) ? { ...visit, planned: saved.planned } : visit))
+    setVisits((current) => current.map((visit) => sameMaintenanceCycle(visit, saved)
+      ? { ...visit, planned: saved.planned, planned_for: saved.planned_for }
+      : visit))
   }
 
   return (
@@ -102,6 +105,7 @@ function MaintenanceVisitList({ overdue, onSchemaMissing }: {
                     <div className="min-w-0 break-words">
                       <Link href={`/companies/${visit.company_id}#maintenance-visits`} className="text-sm font-black text-stone-900 hover:text-red-700">{visit.companies.company_name}</Link>
                       <p className={`mt-1 text-xs font-bold ${overdue ? 'text-amber-800' : 'text-stone-700'}`}>
+                        {visit.planned_for ? 'Due ' : null}
                         <time dateTime={visit.next_visit_date}>{formatShortDate(visit.next_visit_date)}</time>
                         {visit.frequency ? ` · ${MAINTENANCE_FREQUENCIES[visit.frequency]}` : null}
                       </p>

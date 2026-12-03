@@ -1,4 +1,6 @@
 export const MAINTENANCE_VISIT_COLUMNS = 'id,company_id,visit_date,last_visit_date,next_visit_date,frequency,details,planned'
+export const MAINTENANCE_VISIT_PLANNING_COLUMNS = `${MAINTENANCE_VISIT_COLUMNS},planned_for`
+export const MAINTENANCE_BOOKING_UNAVAILABLE = 'Planned dates cannot be saved until the maintenance database update is applied.'
 export const CUSTOMER_LOOKAHEAD_DAYS = 30
 
 export const MAINTENANCE_FREQUENCIES = {
@@ -19,6 +21,7 @@ export type MaintenanceVisit = {
   frequency: MaintenanceFrequency | null
   details: string | null
   planned: boolean
+  planned_for?: string | null
 }
 
 export type UpcomingMaintenanceVisit = MaintenanceVisit & {
@@ -32,6 +35,10 @@ export function sameMaintenanceCycle(first: MaintenanceVisit, second: Maintenanc
 
 export function isMaintenanceSchemaMissing(code: string) {
   return ['PGRST200', 'PGRST205', '42P01', '42703'].includes(code)
+}
+
+export function isMaintenancePlanningColumnMissing(error: { code: string; message: string } | null) {
+  return error && ['42703', 'PGRST204'].includes(error.code) && error.message.includes('planned_for')
 }
 
 export function maintenanceStatusLabel(planned: boolean) {

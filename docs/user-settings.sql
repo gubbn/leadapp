@@ -7,6 +7,15 @@ create table if not exists public.compass_user_settings (
   digest_cadence text not null default 'off' check (digest_cadence in ('off', 'daily', 'weekly'))
 );
 
+alter table public.compass_user_settings
+  add column if not exists daily_digest_time time(0) check (daily_digest_time < time '24:00' and extract(second from daily_digest_time) = 0),
+  add column if not exists weekly_digest_time time(0) check (weekly_digest_time < time '24:00' and extract(second from weekly_digest_time) = 0);
+
+update public.compass_user_settings
+set daily_digest_time = case when digest_cadence = 'daily' then time '09:00' end,
+    weekly_digest_time = case when digest_cadence = 'weekly' then time '09:00' end
+where daily_digest_time is null and weekly_digest_time is null and digest_cadence in ('daily', 'weekly');
+
 alter table public.compass_user_settings enable row level security;
 revoke all on table public.compass_user_settings from public, anon, authenticated;
 grant select on table public.compass_user_settings to authenticated;

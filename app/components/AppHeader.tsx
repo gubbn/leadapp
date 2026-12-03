@@ -155,10 +155,17 @@ export default function AppHeader() {
     }
   }, [])
 
+  function goToToday() {
+    setOpenMenu(null)
+    setMobileOpen(false)
+    setOpenMobileMenu(null)
+    if (pathname === '/') window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }
+
   return (
     <header ref={headerRef} className="sticky top-0 z-50 border-b border-white/10 bg-stone-950 text-white shadow-[0_8px_30px_rgba(15,18,20,0.14)]">
       <div className="mx-auto flex h-[4.5rem] max-w-[96rem] items-center gap-4 px-4 sm:px-6">
-        <Link href="/" className="group flex shrink-0 items-center gap-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400">
+        <Link href="/" onNavigate={goToToday} aria-label="Compass home, Today" className="group flex shrink-0 items-center gap-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400">
           <span className="grid h-9 w-9 place-items-center rounded-[0.7rem] bg-stone-900 ring-1 ring-white/10 shadow-[0_8px_20px_rgba(226,61,40,0.2)] transition group-hover:-rotate-3 group-hover:scale-105">
             <Image src="/compass-screen-logo.svg" alt="" width={36} height={36} priority />
           </span>
