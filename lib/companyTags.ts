@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const customerCompanyTags = ['#customer'] as const
+export const customerCompanyFilter = `relationship_status.in.(customer,won),tags.cs.{${customerCompanyTags.join(',')}}`
 export const internalItTeamCompanyTag = '#internal-it'
 const customerTagCleanupKey = 'company-customer-tag-cleanup-v1'
 

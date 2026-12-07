@@ -94,6 +94,14 @@ upload it, confirm the detected column mapping, and import the valid rows. A
 SharePoint ID is used to update matching records on later imports; when no ID is
 present, customer, product, serial number and expiry date form the match key.
 
+Apply [`docs/warranty-customers.sql`](docs/warranty-customers.sql) after the
+warranty table and CRM company status and tags have been set up. Select an
+existing customer when adding a warranty. Linked warranties appear on the
+customer's record. Existing and newly imported warranties are linked when the
+name matches a single CRM company on the Customers list, ignoring case and
+surrounding spaces. Use **Link customer** on the warranty list to assign any
+remaining warranties.
+
 ## Networking little black book
 
 Run [`docs/networking-black-book.sql`](docs/networking-black-book.sql) in the

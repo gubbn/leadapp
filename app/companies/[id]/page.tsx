@@ -9,6 +9,7 @@ import CompanyLookupLinks from '@/app/components/CompanyLookupLinks'
 import ContactEmailField from '@/app/components/ContactEmailField'
 import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
 import CompanyNotes from './CompanyNotes'
+import CompanyWarranties from './CompanyWarranties'
 import { formatCurrency, stageFor } from '@/lib/crm'
 import { isValidEmail } from '@/lib/marketingImportHelpers'
 import {
@@ -481,6 +482,8 @@ export default function CompanyDetailPage() {
                 : current)} />
 
             <CompanyMaintenanceVisits key={company.id} companyId={company.id} isCustomer={relationshipStatus === 'customer'} />
+
+            <CompanyWarranties key={`warranties-${company.id}`} companyId={company.id} isCustomer={relationshipStatus === 'customer'} />
 
             <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
               <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">

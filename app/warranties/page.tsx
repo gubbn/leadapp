@@ -2,6 +2,7 @@
 
 import Papa from 'papaparse'
 import { readSheet } from 'read-excel-file/browser'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import AppHeader from '@/app/components/AppHeader'
@@ -29,10 +30,12 @@ import {
 } from '@/lib/warrantyImportHelpers'
 import ImportPanel from './ImportPanel'
 import RenewWarrantyDialog from './RenewWarrantyDialog'
-import { AddWarrantyForm } from './WarrantyForm'
+import { AddWarrantyForm, LinkWarrantyCustomerDialog } from './WarrantyForm'
 
 type Warranty = {
   id: string
+  company_id?: string | null
+  company?: { company_name: string } | null
   customer_name: string
   product_name: string
   sharepoint_id: string | null
@@ -44,6 +47,9 @@ type Warranty = {
   notes: string | null
   action_status: WarrantyStatus
 }
+
+const WARRANTY_COLUMNS = 'id,customer_name,product_name,sharepoint_id,warranty_type,serial_number,expiry_date,owner_name,owner_email,notes,action_status'
+const LINKED_WARRANTY_COLUMNS = `${WARRANTY_COLUMNS},company_id,company:companies!warranties_company_id_fkey(company_name)`
 
 const EMPTY_MAPPING = Object.fromEntries(
   WARRANTY_FIELDS.map(({ key }) => [key, '']),
@@ -80,9 +86,11 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [setupRequired, setSetupRequired] = useState(false)
+  const [customerSetupRequired, setCustomerSetupRequired] = useState(false)
   const [panel, setPanel] = useState<'add' | 'import' | null>(null)
   const [warrantyMessage, setWarrantyMessage] = useState('')
   const [renewingWarranty, setRenewingWarranty] = useState<Warranty | null>(null)
+  const [linkingWarranty, setLinkingWarranty] = useState<Warranty | null>(null)
   const [fileName, setFileName] = useState('')
   const [columns, setColumns] = useState<string[]>([])
   const [sourceRows, setSourceRows] = useState<WarrantySourceRow[]>([])
@@ -108,13 +116,22 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
 
     const rows: Warranty[] = []
     const pageSize = 500
+    let customerSetupRequired = false
     for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
+      const fetchPage = (columns: string) => supabase
         .from('warranties')
-        .select('id,customer_name,product_name,sharepoint_id,warranty_type,serial_number,expiry_date,owner_name,owner_email,notes,action_status')
+        .select(columns)
         .order('expiry_date')
         .order('id')
         .range(offset, offset + pageSize - 1)
+        .overrideTypes<Warranty[], { merge: false }>()
+
+      let result = await fetchPage(customerSetupRequired ? WARRANTY_COLUMNS : LINKED_WARRANTY_COLUMNS)
+      if (offset === 0 && result.error && ['42703', 'PGRST200', 'PGRST204'].includes(result.error.code)) {
+        result = await fetchPage(WARRANTY_COLUMNS)
+        customerSetupRequired = !result.error
+      }
+      const { data, error } = result
 
       if (error) {
         setLoadError(error.message)
@@ -123,11 +140,12 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
         return { rows: null, error }
       }
 
-      rows.push(...(data as Warranty[]))
+      rows.push(...data)
       if (data.length < pageSize) break
     }
 
     setWarranties(rows)
+    setCustomerSetupRequired(customerSetupRequired)
     setLoading(false)
     return { rows, error: null }
   }, [])
@@ -175,6 +193,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
       if (!query) return true
       return [
         warranty.customer_name,
+        warranty.company?.company_name,
         warranty.product_name,
         warranty.serial_number,
         warranty.warranty_type,
@@ -384,7 +403,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
                 setWarrantyMessage('')
                 setPanel('add')
               }}
-              disabled={importing || panel === 'add'}
+              disabled={importing || loading || setupRequired || customerSetupRequired || panel === 'add'}
               className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
             >
               Add warranty
@@ -403,7 +422,8 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-8">
-        {setupRequired ? <SetupNotice /> : null}
+        {setupRequired ? <SetupNotice script="docs/warranties.sql" /> : null}
+        {customerSetupRequired && !setupRequired ? <SetupNotice script="docs/warranty-customers.sql" /> : null}
 
         {panel === 'add' ? (
           <AddWarrantyForm
@@ -419,6 +439,15 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
           <RenewWarrantyDialog key={renewingWarranty.id} warranty={renewingWarranty}
             onCancel={() => setRenewingWarranty(null)}
             onSaved={(expiryDate) => completeRenewal(renewingWarranty, expiryDate)} />
+        ) : null}
+        {linkingWarranty ? (
+          <LinkWarrantyCustomerDialog key={linkingWarranty.id} warranty={linkingWarranty}
+            onCancel={() => setLinkingWarranty(null)}
+            onSaved={() => {
+              setLinkingWarranty(null)
+              setWarrantyMessage('Customer linked to warranty.')
+              void loadWarranties()
+            }} />
         ) : null}
         {warrantyMessage ? (
           <p role="status" className="mb-6 rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">
@@ -563,6 +592,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
                       onStatusChange={(status) =>
                         void updateStatus(warranty, status)
                       }
+                      onLinkCustomer={customerSetupRequired ? undefined : () => setLinkingWarranty(warranty)}
                       onDelete={() => void deleteWarranty(warranty)}
                     />
                   ))}
@@ -588,6 +618,7 @@ function WarrantyTableRow({
   deleting,
   deleteDisabled,
   onStatusChange,
+  onLinkCustomer,
   onDelete,
 }: {
   warranty: Warranty
@@ -595,6 +626,7 @@ function WarrantyTableRow({
   deleting: boolean
   deleteDisabled: boolean
   onStatusChange: (status: WarrantyStatus) => void
+  onLinkCustomer?: () => void
   onDelete: () => void
 }) {
   const days = daysFromToday(warranty.expiry_date)
@@ -609,9 +641,20 @@ function WarrantyTableRow({
         </span>
       </td>
       <td className="px-5 py-4">
-        <p className="font-black text-stone-900">{warranty.customer_name}</p>
+        {warranty.company_id && warranty.company ? (
+          <Link href={`/companies/${warranty.company_id}`} className="font-black text-red-700 hover:underline">
+            {warranty.company.company_name}
+          </Link>
+        ) : (
+          <p className="font-black text-stone-900">{warranty.customer_name}</p>
+        )}
         {warranty.owner_name ? (
           <p className="mt-1 text-xs text-stone-500">Owner: {warranty.owner_name}</p>
+        ) : null}
+        {!warranty.company_id && onLinkCustomer ? (
+          <button type="button" onClick={onLinkCustomer} disabled={saving}
+            aria-label={`Link customer for ${warranty.customer_name} · ${warranty.product_name}`}
+            className="mt-1 text-xs font-bold text-red-700 hover:underline disabled:opacity-50">Link customer</button>
         ) : null}
       </td>
       <td className="px-5 py-4">
@@ -697,12 +740,12 @@ function ExpiryCard({
   )
 }
 
-function SetupNotice() {
+function SetupNotice({ script }: { script: string }) {
   return (
     <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
       <p className="font-black">One database setup step is required</p>
       <p className="mt-1 text-sm leading-6 text-amber-800">
-        Run <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs font-bold">docs/warranties.sql</code>{' '}
+        Run <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs font-bold">{script}</code>{' '}
         in the Supabase SQL editor, then refresh this page.
       </p>
     </div>

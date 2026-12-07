@@ -1,5 +1,7 @@
 'use client'
 
+import { customerCompanyFilter } from '@/lib/companyTags'
+
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppHeader from '@/app/components/AppHeader'
@@ -29,7 +31,7 @@ export default function CustomersPage() {
     const { data, error: loadError } = await supabase
       .from('companies')
       .select('id,company_name,industry,location,customer_contract_end,contacts(id),deals(id,annual_value,stage),quotes(id,status)')
-      .or('relationship_status.in.(customer,won),tags.cs.{#customer}')
+      .or(customerCompanyFilter)
       .order('company_name')
     if (loadError) setError(loadError.message)
     setCustomers((data ?? []) as Customer[])
