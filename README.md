@@ -96,12 +96,13 @@ present, customer, product, serial number and expiry date form the match key.
 
 Apply [`docs/warranty-customers.sql`](docs/warranty-customers.sql) after the
 warranty table and CRM company status and tags have been set up. Reapply the
-script on existing installations to enable ad-hoc entries. Select an existing
-customer or **Add ad-hoc warranty** when adding a warranty. Ad-hoc entries can
-have a manually entered customer name or no name. They only link to a customer
-if you use **Link customer** later. Linked warranties appear on the customer's
-record. The app also links existing and imported warranties when the name
-matches a single CRM company on the Customers list, ignoring case and
+script on existing installations to enable company matching for ad-hoc entries.
+Select an existing customer or **Add ad-hoc warranty** when adding a warranty.
+If you enter a name, Compass checks for matching companies when you save. Pick
+an existing match or, when there is no exact match, create a customer company.
+Leave the name blank to save an unlinked warranty. Linked warranties appear on
+the company's record. The app also links existing and imported warranties when
+the name matches a single CRM company on the Customers list, ignoring case and
 surrounding spaces.
 
 ## Networking little black book
