@@ -8,10 +8,11 @@ export type WarrantyCustomer = {
   location: string | null
 }
 
-export default function WarrantyCustomerSelect({ customer, disabled, onChange }: {
+export default function WarrantyCustomerSelect({ customer, disabled, onChange, adHoc }: {
   customer: WarrantyCustomer | null
   disabled: boolean
   onChange: (customer: WarrantyCustomer | null) => void
+  adHoc?: { selected: boolean; onSelect: () => void }
 }) {
   const id = useId()
   const [customers, setCustomers] = useState<WarrantyCustomer[]>([])
@@ -63,10 +64,16 @@ export default function WarrantyCustomerSelect({ customer, disabled, onChange }:
           onChange={(event) => setSearch(event.currentTarget.value)} placeholder="Filter by name or location"
           className="form-input mb-2" />
       ) : null}
-      <select id={id} required value={customer?.id ?? ''} disabled={disabled || (!loading && !customers.length)}
-        onChange={(event) => onChange(customers.find(({ id }) => id === event.currentTarget.value) ?? null)}
+      <select id={id} required value={adHoc?.selected ? 'ad-hoc' : customer?.id ?? ''}
+        disabled={disabled || (!adHoc && !loading && !customers.length)}
+        onChange={(event) => {
+          const value = event.currentTarget.value
+          if (value === 'ad-hoc' && adHoc) adHoc.onSelect()
+          else onChange(customers.find(({ id }) => id === value) ?? null)
+        }}
         className="form-input">
-        <option value="" disabled>{loading ? 'Loading customers…' : 'Select a customer'}</option>
+        <option value="" disabled>{loading ? 'Loading customers…' : adHoc ? 'Select a customer or add ad-hoc' : 'Select a customer'}</option>
+        {adHoc ? <option value="ad-hoc">Add ad-hoc warranty</option> : null}
         {matchingCustomers.map(({ id, company_name, location }) => (
           <option key={id} value={id}>{company_name}{location ? ` · ${location}` : ''}</option>
         ))}

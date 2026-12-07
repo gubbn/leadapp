@@ -15,6 +15,7 @@ import {
   detectWarrantyColumns,
   isInWarrantyWindow,
   makeUniqueHeaders,
+  NO_WARRANTY_CUSTOMER,
   saveWarrantyImportRows,
   WARRANTY_FIELDS,
   WARRANTY_STATUS_LABELS,
@@ -36,7 +37,7 @@ type Warranty = {
   id: string
   company_id?: string | null
   company?: { company_name: string } | null
-  customer_name: string
+  customer_name: string | null
   product_name: string
   sharepoint_id: string | null
   warranty_type: string | null
@@ -355,7 +356,8 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
 
   async function deleteWarranty(warranty: Warranty) {
     if (deletingWarrantyId || importing || savingStatusId === warranty.id) return
-    const description = `${warranty.customer_name} · ${warranty.product_name} · ${formatShortDate(warranty.expiry_date)}`
+    const customerName = warranty.company?.company_name ?? warranty.customer_name ?? NO_WARRANTY_CUSTOMER
+    const description = `${customerName} · ${warranty.product_name} · ${formatShortDate(warranty.expiry_date)}`
     if (!window.confirm(`Delete this warranty?\n\n${description}\n\nThis permanently removes the warranty.`)) return
 
     setDeletingWarrantyId(warranty.id)
@@ -631,6 +633,7 @@ function WarrantyTableRow({
 }) {
   const days = daysFromToday(warranty.expiry_date)
   const timing = expiryTiming(days)
+  const customerName = warranty.company?.company_name ?? warranty.customer_name ?? NO_WARRANTY_CUSTOMER
 
   return (
     <tr className="border-t border-stone-100 align-top hover:bg-stone-50/70">
@@ -643,17 +646,17 @@ function WarrantyTableRow({
       <td className="px-5 py-4">
         {warranty.company_id && warranty.company ? (
           <Link href={`/companies/${warranty.company_id}`} className="font-black text-red-700 hover:underline">
-            {warranty.company.company_name}
+            {customerName}
           </Link>
         ) : (
-          <p className="font-black text-stone-900">{warranty.customer_name}</p>
+          <p className="font-black text-stone-900">{customerName}</p>
         )}
         {warranty.owner_name ? (
           <p className="mt-1 text-xs text-stone-500">Owner: {warranty.owner_name}</p>
         ) : null}
         {!warranty.company_id && onLinkCustomer ? (
           <button type="button" onClick={onLinkCustomer} disabled={saving}
-            aria-label={`Link customer for ${warranty.customer_name} · ${warranty.product_name}`}
+            aria-label={`Link customer for ${customerName} · ${warranty.product_name}`}
             className="mt-1 text-xs font-bold text-red-700 hover:underline disabled:opacity-50">Link customer</button>
         ) : null}
       </td>
@@ -684,7 +687,7 @@ function WarrantyTableRow({
           value={warranty.action_status}
           disabled={saving}
           onChange={(event) => onStatusChange(event.target.value as WarrantyStatus)}
-          aria-label={`Action status for ${warranty.customer_name}`}
+          aria-label={`Action status for ${customerName}`}
           className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-black text-stone-700 outline-none focus:border-red-400 disabled:opacity-50"
         >
           {Object.entries(WARRANTY_STATUS_LABELS).map(([value, label]) => (
@@ -699,7 +702,7 @@ function WarrantyTableRow({
               className="text-xs font-bold text-red-600 hover:underline disabled:opacity-50">Set new expiry</button>
           ) : null}
           <button type="button" onClick={onDelete} disabled={saving || deleteDisabled}
-            aria-label={`Delete warranty for ${warranty.customer_name} · ${warranty.product_name}`}
+            aria-label={`Delete warranty for ${customerName} · ${warranty.product_name}`}
             className="text-xs font-bold text-red-700 hover:underline disabled:opacity-50">
             {deleting ? 'Deleting…' : 'Delete warranty'}
           </button>

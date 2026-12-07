@@ -47,6 +47,7 @@ export const WARRANTY_STATUS_LABELS = {
 } as const
 
 export type WarrantyStatus = keyof typeof WARRANTY_STATUS_LABELS
+export const NO_WARRANTY_CUSTOMER = 'No customer'
 
 export const WARRANTY_FIELDS: Array<{
   key: WarrantyField
@@ -199,7 +200,7 @@ export function buildWarrantyImportRows(
   })
 }
 
-export function validateWarrantyValues(values: WarrantyValues) {
+export function validateWarrantyValues(values: WarrantyValues, { customerOptional = false } = {}) {
   const data = {
     customer_name: values.customer_name.trim(),
     product_name: values.product_name.trim(),
@@ -213,7 +214,7 @@ export function validateWarrantyValues(values: WarrantyValues) {
   }
   const issues: string[] = []
   for (const { key, label, required, maxLength } of WARRANTY_FIELDS) {
-    if (required && !data[key]) {
+    if (required && !data[key] && !(key === 'customer_name' && customerOptional)) {
       issues.push(key === 'expiry_date' ? 'Enter a valid expiry date.' : `${label} is required.`)
     }
     if (maxLength && Array.from(data[key] ?? '').length > maxLength) {
@@ -224,11 +225,11 @@ export function validateWarrantyValues(values: WarrantyValues) {
   return { data, issues }
 }
 
-type WarrantyDetails = Pick<WarrantyImportRow['data'], 'customer_name' | 'product_name' | 'serial_number' | 'expiry_date'>
+type WarrantyDetails = Pick<WarrantyImportRow['data'], 'product_name' | 'serial_number' | 'expiry_date'> & { customer_name: string | null }
 type WarrantyMatch = WarrantyDetails & { sharepoint_id: string | null }
 
 function warrantyDetailsKey(warranty: WarrantyDetails) {
-  const details = [warranty.customer_name, warranty.product_name, warranty.serial_number ?? '']
+  const details = [warranty.customer_name ?? '', warranty.product_name, warranty.serial_number ?? '']
     .map((value) => value.trim().normalize().toLowerCase().replace(/\s+/g, ' '))
   return `warranty:${JSON.stringify([...details, warranty.expiry_date])}`
 }

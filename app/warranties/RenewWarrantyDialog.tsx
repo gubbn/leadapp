@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatShortDate } from '@/lib/crm'
 import { supabase } from '@/lib/supabaseClient'
-import { parseWarrantyDate, type WarrantyStatus } from '@/lib/warrantyImportHelpers'
+import { NO_WARRANTY_CUSTOMER, parseWarrantyDate, type WarrantyStatus } from '@/lib/warrantyImportHelpers'
 
 export default function RenewWarrantyDialog({ warranty, onCancel, onSaved }: {
   warranty: {
     id: string
-    customer_name: string
+    customer_name: string | null
     product_name: string
     expiry_date: string
     action_status: WarrantyStatus
@@ -74,7 +74,7 @@ export default function RenewWarrantyDialog({ warranty, onCancel, onSaved }: {
       className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-stone-950/45 backdrop:backdrop-blur-sm">
       <form onSubmit={save} className="p-6">
         <h2 id="renew-warranty-title" className="text-xl font-black text-stone-950">Renew warranty</h2>
-        <p className="mt-1 text-sm font-semibold text-stone-700">{warranty.customer_name} · {warranty.product_name}</p>
+        <p className="mt-1 text-sm font-semibold text-stone-700">{warranty.customer_name ?? NO_WARRANTY_CUSTOMER} · {warranty.product_name}</p>
         <p className="mt-3 text-sm text-stone-600">Current expiry {formatShortDate(warranty.expiry_date)}</p>
         <label className="mt-4 block text-sm font-bold text-stone-700">
           New expiry date

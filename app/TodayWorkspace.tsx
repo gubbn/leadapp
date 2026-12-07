@@ -23,7 +23,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { formatCurrency, formatShortDate, normalizeDealStage, stageFor } from '@/lib/crm'
 import { quoteToday } from '@/lib/quoteActions'
 import { buildTodayActions, companyName, loadTodayQueue, type Company, type Contact, type Deal, type NextAction, type Quote, type Task } from '@/lib/todayActions'
-import { WARRANTY_STATUS_LABELS, warrantyToday, warrantyWeekEnd, type WarrantyStatus } from '@/lib/warrantyImportHelpers'
+import { NO_WARRANTY_CUSTOMER, WARRANTY_STATUS_LABELS, warrantyToday, warrantyWeekEnd, type WarrantyStatus } from '@/lib/warrantyImportHelpers'
 import UpcomingMaintenanceSection from './UpcomingMaintenanceSection'
 
 type Activity = {
@@ -36,7 +36,7 @@ type Activity = {
 }
 type WeeklyWarranty = {
   id: string
-  customer_name: string
+  customer_name: string | null
   product_name: string
   expiry_date: string
   action_status: WarrantyStatus | null
@@ -384,7 +384,7 @@ function WeeklyWarrantySection({ warranties, count, loadError }: { warranties: W
               return (
                 <li key={warranty.id} className="flex items-start justify-between gap-4 py-4">
                   <div className="min-w-0 break-words">
-                    <p className="text-sm font-black text-stone-900">{warranty.customer_name}</p>
+                    <p className="text-sm font-black text-stone-900">{warranty.customer_name ?? NO_WARRANTY_CUSTOMER}</p>
                     <p className="mt-1 text-xs text-stone-600">{warranty.product_name}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">

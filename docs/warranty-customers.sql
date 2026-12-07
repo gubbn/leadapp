@@ -3,7 +3,13 @@ begin;
 
 alter table public.warranties
   add column if not exists company_id uuid
-    constraint warranties_company_id_fkey references public.companies(id) on delete set null;
+    constraint warranties_company_id_fkey references public.companies(id) on delete set null,
+  add column if not exists is_ad_hoc boolean not null default false,
+  alter column customer_name drop not null;
+
+alter table public.warranties drop constraint if exists warranties_customer_name_required;
+alter table public.warranties
+  add constraint warranties_customer_name_required check (is_ad_hoc or customer_name is not null);
 
 create index if not exists warranties_company_expiry_idx
   on public.warranties(company_id, expiry_date, id);
@@ -24,6 +30,7 @@ update public.warranties as warranty
 set company_id = customer_matches.company_id
 from customer_matches
 where warranty.company_id is null
+  and not warranty.is_ad_hoc
   and lower(btrim(warranty.customer_name)) = customer_matches.name;
 
 create or replace function public.link_imported_warranty_customer()
@@ -48,7 +55,7 @@ revoke all on function public.link_imported_warranty_customer() from public, ano
 drop trigger if exists link_imported_warranty_customer on public.warranties;
 create trigger link_imported_warranty_customer
   before insert on public.warranties
-  for each row when (new.company_id is null)
+  for each row when (new.company_id is null and not new.is_ad_hoc)
   execute function public.link_imported_warranty_customer();
 
 notify pgrst, 'reload schema';

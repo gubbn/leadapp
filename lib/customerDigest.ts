@@ -1,12 +1,12 @@
 import { formatShortDate } from './crm'
 import { CUSTOMER_LOOKAHEAD_DAYS, MAINTENANCE_FREQUENCIES, maintenanceStatusLabel, type MaintenanceVisit } from './maintenanceVisits'
 import { addDays, companyName, dueTodayQuotes, type NextAction, type Quote } from './todayActions'
-import { WARRANTY_STATUS_LABELS, warrantyWeekEnd, type WarrantyStatus } from './warrantyImportHelpers'
+import { NO_WARRANTY_CUSTOMER, WARRANTY_STATUS_LABELS, warrantyWeekEnd, type WarrantyStatus } from './warrantyImportHelpers'
 import type { DigestCadence } from './userSettings'
 
 export type CustomerDigestReport = {
   warranties: {
-    customer_name: string
+    customer_name: string | null
     product_name: string
     expiry_date: string
     action_status: WarrantyStatus | null
@@ -27,7 +27,7 @@ export function buildCustomerDigest(items: CustomerDigestItems, start: string, e
   const title = `Compass ${cadence} digest`
   const week = digestWeek(start)
   const warrantyRows: DigestRow[] = items.warranties.filter(({ expiry_date }) => expiry_date >= start).map((warranty) => ({
-    label: warranty.customer_name,
+    label: warranty.customer_name ?? NO_WARRANTY_CUSTOMER,
     details: warranty.product_name,
     date: warranty.expiry_date,
     status: WARRANTY_STATUS_LABELS[warranty.action_status ?? 'not_started'] ?? WARRANTY_STATUS_LABELS.not_started,
