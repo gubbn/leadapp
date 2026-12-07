@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -66,6 +66,7 @@ const todayLabel = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
   timeZone: 'Europe/London',
 }).format(new Date())
+let completionAudioContext: AudioContext | undefined
 
 export default function TodayWorkspace() {
   const [companies, setCompanies] = useState<Company[]>([])
@@ -83,6 +84,7 @@ export default function TodayWorkspace() {
   const [showTaskForm, setShowTaskForm] = useState(false)
   const [showActivityForm, setShowActivityForm] = useState(false)
   const [showAllActions, setShowAllActions] = useState(false)
+  const completingTasks = useRef(new Set<string>())
   const quoteDate = quoteToday()
 
   const loadWorkspace = useCallback(async () => {
@@ -152,16 +154,30 @@ export default function TodayWorkspace() {
   ).length
 
   async function completeTask(task: Task) {
-    const { error: saveError } = await supabase
-      .from('crm_tasks')
-      .update({
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', task.id)
-    if (saveError) setError(saveError.message)
-    else await loadWorkspace()
+    if (completingTasks.current.has(task.id)) return
+    completingTasks.current.add(task.id)
+
+    // Unlock browser audio during the click, before waiting for the save.
+    const audioReady = prepareCompletionChime().catch(() => null)
+    try {
+      const { error: saveError } = await supabase
+        .from('crm_tasks')
+        .update({
+          status: 'completed',
+          completed_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', task.id)
+      if (saveError) {
+        setError(saveError.message)
+        return
+      }
+
+      void audioReady.then(playCompletionChime).catch(() => {})
+      await loadWorkspace()
+    } finally {
+      completingTasks.current.delete(task.id)
+    }
   }
 
   return (
@@ -317,6 +333,35 @@ export default function TodayWorkspace() {
       </section>
     </>
   )
+}
+
+async function prepareCompletionChime() {
+  const audio = (completionAudioContext ??= new AudioContext())
+  if (audio.state !== 'running') await audio.resume()
+  return audio
+}
+
+function playCompletionChime(audio: AudioContext | null) {
+  if (audio?.state !== 'running') return
+
+  const start = audio.currentTime
+  const notes = [
+    { frequency: 880, delay: 0, duration: 0.17, volume: 0.15 },
+    { frequency: 1318.51, delay: 0.055, duration: 0.23, volume: 0.12 },
+  ]
+
+  for (const { frequency, delay, duration, volume } of notes) {
+    const noteStart = start + delay
+    const oscillator = audio.createOscillator()
+    const gain = audio.createGain()
+    oscillator.frequency.value = frequency
+    gain.gain.setValueAtTime(0.001, noteStart)
+    gain.gain.exponentialRampToValueAtTime(volume, noteStart + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.001, noteStart + duration)
+    oscillator.connect(gain).connect(audio.destination)
+    oscillator.start(noteStart)
+    oscillator.stop(noteStart + duration)
+  }
 }
 
 function WeeklyWarrantySection({ warranties, count, loadError }: { warranties: WeeklyWarranty[]; count: number; loadError: boolean }) {
