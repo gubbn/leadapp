@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { isValidEmail } from '@/lib/marketingImportHelpers'
 import { supabase } from '@/lib/supabaseClient'
 import { validateWarrantyValues, WARRANTY_FIELDS, type WarrantyValues } from '@/lib/warrantyImportHelpers'
 import WarrantyCustomerSelect, { type WarrantyCustomer } from './WarrantyCustomerSelect'
@@ -15,11 +16,13 @@ export function WarrantyFields({
   correcting = false,
   disabled = false,
   customerField,
+  contactEmailField,
 }: {
   values?: WarrantyValues
   correcting?: boolean
   disabled?: boolean
   customerField?: ReactNode
+  contactEmailField?: ReactNode
 }) {
   const fieldsRef = useRef<HTMLFieldSetElement>(null)
   useEffect(() => {
@@ -36,6 +39,8 @@ export function WarrantyFields({
           </span>
           {key === 'notes' ? (
             <textarea name={key} defaultValue={values?.[key]} rows={2} className="form-input" />
+          ) : key === 'owner_email' && contactEmailField ? (
+            contactEmailField
           ) : (
             <input
               name={key}
@@ -52,15 +57,55 @@ export function WarrantyFields({
   )
 }
 
+async function findCustomerEmail(companyId: string, signal: AbortSignal) {
+  const pageSize = 100
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('contacts').select('email')
+      .eq('company_id', companyId)
+      .not('email', 'is', null)
+      .neq('email', '')
+      .order('last_name').order('first_name').order('id')
+      .range(offset, offset + pageSize - 1)
+      .abortSignal(signal)
+      .overrideTypes<{ email: string | null }[], { merge: false }>()
+    if (error) throw error
+
+    const email = data.find(({ email }) => isValidEmail(email))?.email
+    if (email) return email.trim()
+    if (data.length < pageSize) return ''
+  }
+}
+
 export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
   const sourceKey = useRef<string | null>(null)
+  const contactRequest = useRef<AbortController | null>(null)
   const [customer, setCustomer] = useState<WarrantyCustomer | null>(null)
+  const [contactEmail, setContactEmail] = useState<{ value: string; status: 'ready' | 'loading' | 'failed' }>({ value: '', status: 'ready' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const loadingContactEmail = contactEmail.status === 'loading'
+
+  useEffect(() => () => contactRequest.current?.abort(), [])
+
+  async function selectCustomer(nextCustomer: WarrantyCustomer | null) {
+    contactRequest.current?.abort()
+    setCustomer(nextCustomer)
+    setContactEmail({ value: '', status: nextCustomer ? 'loading' : 'ready' })
+    if (!nextCustomer) return
+
+    const controller = new AbortController()
+    contactRequest.current = controller
+    try {
+      const value = await findCustomerEmail(nextCustomer.id, controller.signal)
+      if (!controller.signal.aborted) setContactEmail({ value, status: 'ready' })
+    } catch {
+      if (!controller.signal.aborted) setContactEmail({ value: '', status: 'failed' })
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving || !customer) return
+    if (saving || !customer || loadingContactEmail) return
     const { data, issues } = validateWarrantyValues({
       ...readWarrantyForm(event.currentTarget),
       customer_name: customer.company_name,
@@ -90,15 +135,34 @@ export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; o
   return (
     <form onSubmit={save} className="mb-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
       <h2 className="mb-5 text-xl font-black text-stone-950">Add warranty</h2>
-      <WarrantyFields disabled={saving} customerField={
-        <WarrantyCustomerSelect customer={customer} disabled={saving} onChange={setCustomer} />
-      } />
+      <WarrantyFields
+        disabled={saving}
+        customerField={(
+          <WarrantyCustomerSelect customer={customer} disabled={saving} onChange={(nextCustomer) => void selectCustomer(nextCustomer)} />
+        )}
+        contactEmailField={(
+          <>
+            <input
+              name="owner_email"
+              type="email"
+              value={contactEmail.value}
+              disabled={loadingContactEmail}
+              placeholder={loadingContactEmail ? 'Loading contact email…' : undefined}
+              onChange={(event) => setContactEmail({ value: event.currentTarget.value, status: 'ready' })}
+              className="form-input"
+            />
+            {contactEmail.status === 'failed' ? (
+              <span role="status" className="mt-1.5 block text-xs text-stone-600">Contact email could not be loaded. You can enter it manually.</span>
+            ) : null}
+          </>
+        )}
+      />
       {error ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p> : null}
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" onClick={onCancel} disabled={saving} className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-black text-stone-700 hover:bg-stone-100 disabled:opacity-50">
           Cancel
         </button>
-        <button type="submit" disabled={saving || !customer} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white hover:bg-red-700 disabled:opacity-50">
+        <button type="submit" disabled={saving || !customer || loadingContactEmail} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white hover:bg-red-700 disabled:opacity-50">
           {saving ? 'Saving...' : 'Save warranty'}
         </button>
       </div>
