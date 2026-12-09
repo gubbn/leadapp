@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AddWarrantyForm } from '@/app/warranties/WarrantyForm'
 import { formatShortDate } from '@/lib/crm'
 import { supabase } from '@/lib/supabaseClient'
 import { WARRANTY_STATUS_LABELS, type WarrantyStatus } from '@/lib/warrantyImportHelpers'
@@ -13,10 +14,17 @@ type CompanyWarranty = {
   action_status: WarrantyStatus
 }
 
-export default function CompanyWarranties({ companyId, isCustomer }: { companyId: string; isCustomer: boolean }) {
+export default function CompanyWarranties({ companyId, companyName, onWarrantyAdded }: {
+  companyId: string
+  companyName: string
+  onWarrantyAdded: () => void
+}) {
   const [warranties, setWarranties] = useState<CompanyWarranty[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [addingWarranty, setAddingWarranty] = useState(false)
+  const [warrantyAdded, setWarrantyAdded] = useState(false)
+  const [revision, setRevision] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -48,13 +56,37 @@ export default function CompanyWarranties({ companyId, isCustomer }: { companyId
 
     void loadWarranties()
     return () => controller.abort()
-  }, [companyId])
+  }, [companyId, revision])
 
-  if (!isCustomer && !warranties.length) return null
+  function warrantySaved() {
+    setAddingWarranty(false)
+    setWarrantyAdded(true)
+    setLoading(true)
+    setLoadError(false)
+    setRevision((current) => current + 1)
+    onWarrantyAdded()
+  }
 
   return (
     <section aria-labelledby="company-warranties-title" className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-      <h2 id="company-warranties-title" className="text-xl font-black text-stone-950">Warranties</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="company-warranties-title" className="text-xl font-black text-stone-950">Warranties</h2>
+        <button type="button" aria-expanded={addingWarranty} disabled={addingWarranty} onClick={() => {
+          setWarrantyAdded(false)
+          setAddingWarranty(true)
+        }} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-black text-white hover:bg-red-700 disabled:opacity-50">
+          Add warranty
+        </button>
+      </div>
+      {addingWarranty ? (
+        <AddWarrantyForm fixedCompany={{ id: companyId, company_name: companyName }}
+          onCancel={() => setAddingWarranty(false)} onSaved={warrantySaved} />
+      ) : null}
+      {warrantyAdded ? (
+        <p role="status" className="mt-4 flex flex-wrap gap-x-2 text-sm font-semibold text-emerald-700">
+          Warranty added. <a href="#maintenance-visits" className="text-red-700 underline">View maintenance visits</a>
+        </p>
+      ) : null}
       {loading ? (
         <p role="status" className="mt-4 text-sm text-stone-500">Loading warranties…</p>
       ) : loadError ? (
@@ -79,7 +111,7 @@ export default function CompanyWarranties({ companyId, isCustomer }: { companyId
           ))}
         </ul>
       ) : (
-        <p className="mt-4 text-sm text-stone-500">This customer has no linked warranties.</p>
+        <p className="mt-4 text-sm text-stone-500">This company has no linked warranties.</p>
       )}
     </section>
   )

@@ -10,10 +10,17 @@ const primaryButton = 'rounded-lg bg-red-600 px-3 py-2 text-xs font-black text-w
 const visitAction = 'text-xs font-bold text-stone-600 hover:underline disabled:opacity-50'
 
 type VisitEditor = { mode: 'new' } | { mode: 'edit' | 'record'; visit: MaintenanceVisit }
+type CompletedVisit = {
+  id: string
+  completed_on: string
+  frequency: MaintenanceFrequency | null
+  details: string | null
+}
 
-export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
+export default function CompanyMaintenanceVisits({ companyId, isCustomer, warrantyRevision }: {
   companyId: string
   isCustomer: boolean
+  warrantyRevision: number
 }) {
   const [visits, setVisits] = useState<MaintenanceVisit[]>([])
   const [loading, setLoading] = useState(true)
@@ -25,11 +32,15 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
   const [frequency, setFrequency] = useState<MaintenanceFrequency | ''>('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [showPastVisits, setShowPastVisits] = useState(false)
+  const [history, setHistory] = useState<CompletedVisit[] | null>(null)
+  const [historyError, setHistoryError] = useState('')
+  const [historyRevision, setHistoryRevision] = useState(0)
   const today = warrantyToday()
-  const showSection = !schemaMissing && (isCustomer || visits.length > 0)
+  const showSection = !schemaMissing && (isCustomer || visits.length > 0 || Boolean(history?.length))
   const editingVisit = editor && 'visit' in editor ? editor.visit : null
   const recording = editor?.mode === 'record'
+  const firstDueDate = Boolean(frequency && editingVisit?.frequency && !editingVisit.last_visit_date)
+  const enteringCompletedDate = recording || Boolean(frequency && !firstDueDate)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -52,6 +63,8 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
           if (isMaintenanceSchemaMissing(error.code)) setSchemaMissing(true)
           else setLoadError(true)
         } else {
+          setSchemaMissing(false)
+          setLoadError(false)
           setPlanningDatesAvailable(!withDates.error)
           setVisits(data ?? [])
         }
@@ -64,7 +77,43 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
 
     void loadVisits()
     return () => controller.abort()
-  }, [companyId])
+  }, [companyId, warrantyRevision])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadHistory() {
+      const rows: CompletedVisit[] = []
+      const pageSize = 500
+      try {
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await supabase.from('maintenance_visit_history')
+            .select('id,completed_on,frequency,details')
+            .eq('company_id', companyId)
+            .order('completed_on', { ascending: false }).order('id')
+            .range(offset, offset + pageSize - 1)
+            .abortSignal(controller.signal)
+            .overrideTypes<CompletedVisit[], { merge: false }>()
+          if (controller.signal.aborted) return
+          if (error) {
+            setHistoryError(isMaintenanceSchemaMissing(error.code)
+              ? 'Visit history will be available after the maintenance database update.'
+              : 'Visit history could not be loaded.')
+            return
+          }
+          rows.push(...data)
+          if (data.length < pageSize) break
+        }
+        setHistory(rows)
+        setHistoryError('')
+      } catch {
+        if (!controller.signal.aborted) setHistoryError('Visit history could not be loaded.')
+      }
+    }
+
+    void loadHistory()
+    return () => controller.abort()
+  }, [companyId, historyRevision])
 
   useEffect(() => {
     if (showSection && window.location.hash === '#maintenance-visits') {
@@ -86,7 +135,7 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
       setSaveError('Enter a valid visit date.')
       return
     }
-    if ((frequency || recording) && visitDate > today) {
+    if (enteringCompletedDate && visitDate > today) {
       setSaveError('A completed visit date must be today or earlier.')
       return
     }
@@ -105,8 +154,8 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
     try {
       const values = recording ? { last_visit_date: visitDate } : {
         frequency: frequency || null,
-        visit_date: frequency ? null : visitDate,
-        last_visit_date: frequency ? visitDate : null,
+        visit_date: enteringCompletedDate ? null : visitDate,
+        last_visit_date: enteringCompletedDate ? visitDate : null,
         details: String(form.get('details') ?? '').trim() || null,
       }
       const table = supabase.from('maintenance_visits')
@@ -137,6 +186,7 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
         }) : [...current, saved]
         return updated.sort((a, b) => a.next_visit_date.localeCompare(b.next_visit_date) || a.id.localeCompare(b.id))
       })
+      if (enteringCompletedDate) setHistoryRevision((current) => current + 1)
       setEditor(null)
     } catch {
       setSaveError('The maintenance visit could not be saved.')
@@ -159,8 +209,12 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
   }
 
   if (!showSection) return null
-  const active = visits.filter((visit) => visit.frequency || visit.next_visit_date >= today)
-  const past = visits.filter((visit) => !visit.frequency && visit.next_visit_date < today).reverse()
+  const active = visits.filter((visit) => visit.frequency || (!visit.last_visit_date && visit.next_visit_date >= today))
+  const past = visits.filter((visit) => !visit.frequency && !visit.last_visit_date && visit.next_visit_date < today)
+  const previous = [
+    ...(history ?? []).map((visit) => ({ ...visit, date: visit.completed_on, unconfirmedVisit: null })),
+    ...past.map((visit) => ({ ...visit, date: visit.next_visit_date, unconfirmedVisit: visit })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
 
   function visitList(entries: MaintenanceVisit[]) {
     return (
@@ -176,7 +230,7 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
               {visit.last_visit_date ? <p className="mt-1 text-xs text-stone-600">Last visit · <time dateTime={visit.last_visit_date}>{formatShortDate(visit.last_visit_date)}</time></p> : null}
               {visit.details ? <p className="mt-1 text-sm text-stone-600">{visit.details}</p> : null}
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                {visit.frequency ? <button type="button" onClick={() => openEditor({ mode: 'record', visit })} disabled={Boolean(editor)} className={visitAction}>Record visit</button> : null}
+                {(visit.frequency || history) ? <button type="button" onClick={() => openEditor({ mode: 'record', visit })} disabled={Boolean(editor)} className={visitAction}>Record visit</button> : null}
                 <button type="button" onClick={() => openEditor({ mode: 'edit', visit })} disabled={Boolean(editor)} className={visitAction}>Edit visit</button>
               </div>
             </div>
@@ -209,12 +263,12 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
               </label>
             ) : null}
             <label className="text-sm font-bold text-stone-700">
-              {recording ? 'Completed visit date' : frequency ? 'Last completed visit date' : 'Visit date'}
+              {recording ? 'Completed visit date' : firstDueDate ? 'First visit due' : frequency ? 'Last completed visit date' : 'Visit date'}
               <input
-                key={frequency ? 'recurring' : 'once'}
+                key={enteringCompletedDate ? 'completed' : 'scheduled'}
                 id="maintenance-visit-date" required type="date" name="date"
-                max={frequency || recording ? today : undefined}
-                defaultValue={recording ? today : frequency ? editingVisit?.last_visit_date ?? '' : editingVisit?.next_visit_date ?? ''}
+                max={enteringCompletedDate ? today : undefined}
+                defaultValue={recording ? today : enteringCompletedDate ? editingVisit?.last_visit_date ?? '' : editingVisit?.next_visit_date ?? ''}
                 className="form-input mt-1"
               />
             </label>
@@ -247,14 +301,46 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer }: {
         : loadError ? <p role="alert" className="mt-4 text-sm text-red-700">Maintenance visits could not be loaded.</p>
           : active.length ? visitList(active)
             : <p className="mt-4 text-sm text-stone-600">No upcoming maintenance visits.</p>}
-      {past.length ? (
-        <div className="mt-4 border-t border-stone-100 pt-3">
-          <button type="button" aria-expanded={showPastVisits} onClick={() => setShowPastVisits(!showPastVisits)} className="text-xs font-bold text-stone-700 hover:underline">
-            {showPastVisits ? 'Hide' : 'Show'} past visits ({past.length})
-          </button>
-          {showPastVisits ? visitList(past) : null}
-        </div>
-      ) : null}
+      <section aria-labelledby="previous-maintenance-visits-title" className="mt-5 border-t border-stone-100 pt-4">
+        <h3 id="previous-maintenance-visits-title" className="text-sm font-black text-stone-900">Previous visits</h3>
+        {historyError ? <p role="status" className="mt-2 text-sm text-stone-600">{historyError}</p> : null}
+        {previous.length ? (
+          <div className="mt-3 overflow-x-auto">
+            <table aria-labelledby="previous-maintenance-visits-title" className="w-full text-left text-sm">
+              <thead className="border-b border-stone-200 text-xs font-black text-stone-700">
+                <tr>
+                  <th scope="col" className="whitespace-nowrap py-2 pr-4">Visit date</th>
+                  <th scope="col" className="py-2 pr-4">Frequency</th>
+                  <th scope="col" className="py-2 pr-4">Details</th>
+                  <th scope="col" className="py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100 text-stone-700">
+                {previous.map(({ id, date, frequency, details, unconfirmedVisit }) => (
+                  <tr key={id}>
+                    <td className="whitespace-nowrap py-2 pr-4 font-bold"><time dateTime={date}>{formatShortDate(date)}</time></td>
+                    <td className="whitespace-nowrap py-2 pr-4">{frequency ? MAINTENANCE_FREQUENCIES[frequency] : 'One-off'}</td>
+                    <td className="break-words py-2 pr-4">{details || '—'}</td>
+                    <td className="py-2">
+                      {unconfirmedVisit ? (
+                        <>
+                          <p>Completion unrecorded</p>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            {history ? <button type="button" onClick={() => openEditor({ mode: 'record', visit: unconfirmedVisit })} disabled={Boolean(editor)} className={visitAction}>Record visit</button> : null}
+                            <button type="button" onClick={() => openEditor({ mode: 'edit', visit: unconfirmedVisit })} disabled={Boolean(editor)} className={visitAction}>Edit visit</button>
+                          </div>
+                        </>
+                      ) : 'Completed'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : historyError ? null : (
+          <p className="mt-2 text-sm text-stone-600">{history ? 'No previous visits recorded.' : 'Loading visit history…'}</p>
+        )}
+      </section>
     </section>
   )
 }

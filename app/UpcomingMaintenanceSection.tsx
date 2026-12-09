@@ -49,6 +49,7 @@ function MaintenanceVisitList({ overdue, onSchemaMissing }: {
       try {
         const load = (columns: string) => {
           const query = supabase.from('maintenance_visits').select(`${columns},companies!inner(company_name)`, { count: 'exact' })
+            .or('frequency.not.is.null,last_visit_date.is.null')
           const dateRange = overdue
             ? query.lt('next_visit_date', start)
             : query.gte('next_visit_date', start).lte('next_visit_date', customerLookaheadEnd(start))

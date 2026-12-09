@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { isValidEmail } from '@/lib/marketingImportHelpers'
 import { supabase } from '@/lib/supabaseClient'
 import { NO_WARRANTY_CUSTOMER, validateWarrantyValues, WARRANTY_FIELDS, type WarrantyValues } from '@/lib/warrantyImportHelpers'
@@ -79,54 +79,77 @@ async function findCustomerEmail(companyId: string, signal: AbortSignal) {
   }
 }
 
-export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+export function AddWarrantyForm({ fixedCompany, onCancel, onSaved }: {
+  fixedCompany?: Pick<WarrantyCustomer, 'id' | 'company_name'>
+  onCancel: () => void
+  onSaved: () => void
+}) {
   const sourceKey = useRef<string | null>(null)
   const contactRequest = useRef<AbortController | null>(null)
   const companyMatchField = useRef<HTMLSelectElement>(null)
   const [selection, setSelection] = useState<WarrantyCustomer | 'ad-hoc' | null>(null)
   const [companyReview, setCompanyReview] = useState<{ matches: CompanyMatch[]; choice: string } | null>(null)
-  const [contactEmail, setContactEmail] = useState<{ value: string; status: 'ready' | 'loading' | 'failed'; edited: boolean }>({ value: '', status: 'ready', edited: false })
+  const [contactEmail, setContactEmail] = useState<{ value: string; status: 'ready' | 'loading' | 'failed'; edited: boolean }>({
+    value: '', status: fixedCompany ? 'loading' : 'ready', edited: false,
+  })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const loadingContactEmail = contactEmail.status === 'loading'
-  const isAdHoc = selection === 'ad-hoc'
-  const customer = isAdHoc ? null : selection
+  const isAdHoc = !fixedCompany && selection === 'ad-hoc'
+  const customer = selection === 'ad-hoc' ? null : selection
+  const company = fixedCompany ?? customer
+  const fixedCompanyId = fixedCompany?.id
+  const canSave = Boolean(company || isAdHoc) && !saving && !loadingContactEmail
   const companyMatches = companyReview?.matches
   const hasExactMatch = companyMatches?.some(({ exact }) => exact)
 
-  useEffect(() => () => contactRequest.current?.abort(), [])
+  const fetchContactEmail = useCallback(async (companyId: string, signal: AbortSignal) => {
+    try {
+      const value = await findCustomerEmail(companyId, signal)
+      if (!signal.aborted) setContactEmail({ value, status: 'ready', edited: false })
+    } catch {
+      if (!signal.aborted) setContactEmail({ value: '', status: 'failed', edited: false })
+    }
+  }, [])
+
+  useEffect(() => {
+    if (fixedCompanyId) {
+      const controller = new AbortController()
+      contactRequest.current = controller
+      queueMicrotask(() => {
+        if (!controller.signal.aborted) void fetchContactEmail(fixedCompanyId, controller.signal)
+      })
+    }
+    return () => contactRequest.current?.abort()
+  }, [fixedCompanyId, fetchContactEmail])
+
   useEffect(() => {
     if (companyMatches?.length) companyMatchField.current?.focus()
   }, [companyMatches])
 
-  async function loadContactEmail(companyId: string | null) {
+  function loadContactEmail(companyId: string | null) {
     contactRequest.current?.abort()
     setContactEmail({ value: '', status: companyId ? 'loading' : 'ready', edited: false })
     if (!companyId) return
 
     const controller = new AbortController()
     contactRequest.current = controller
-    try {
-      const value = await findCustomerEmail(companyId, controller.signal)
-      if (!controller.signal.aborted) setContactEmail({ value, status: 'ready', edited: false })
-    } catch {
-      if (!controller.signal.aborted) setContactEmail({ value: '', status: 'failed', edited: false })
-    }
+    void fetchContactEmail(companyId, controller.signal)
   }
 
   function selectCustomer(nextSelection: WarrantyCustomer | 'ad-hoc' | null) {
     setSelection(nextSelection)
     setCompanyReview(null)
-    void loadContactEmail(nextSelection === 'ad-hoc' ? null : nextSelection?.id ?? null)
+    loadContactEmail(nextSelection === 'ad-hoc' ? null : nextSelection?.id ?? null)
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving || !selection || loadingContactEmail) return
+    if (!canSave) return
     const values = readWarrantyForm(event.currentTarget)
     const { data, issues } = validateWarrantyValues({
       ...values,
-      customer_name: customer?.company_name ?? values.customer_name,
+      customer_name: company?.company_name ?? values.customer_name,
     }, { customerOptional: isAdHoc })
     if (issues.length) {
       setError(issues.join(' '))
@@ -165,7 +188,7 @@ export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; o
         {
           ...data,
           customer_name: data.customer_name || null,
-          company_id: customer?.id ?? null,
+          company_id: company?.id ?? null,
           ...(isAdHoc ? { is_ad_hoc: true } : {}),
           source_key: sourceKey.current,
           updated_at: new Date().toISOString(),
@@ -184,11 +207,16 @@ export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; o
   }
 
   return (
-    <form onSubmit={save} className="mb-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+    <form onSubmit={save} className={fixedCompany ? 'mt-5 border-t border-stone-200 pt-5' : 'mb-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm'}>
       <h2 className="mb-5 text-xl font-black text-stone-950">Add warranty</h2>
       <WarrantyFields
         disabled={saving}
-        customerField={(
+        customerField={fixedCompany ? (
+          <div>
+            <p className="mb-1.5 text-xs font-black text-stone-700">Company</p>
+            <p className="break-words rounded-xl bg-stone-50 px-3 py-2.5 text-sm font-semibold text-stone-900">{fixedCompany.company_name}</p>
+          </div>
+        ) : (
           <>
             <WarrantyCustomerSelect
               customer={customer}
@@ -201,7 +229,7 @@ export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; o
               <input name="customer_name" disabled={!isAdHoc} className="form-input" onChange={() => {
                 if (!companyReview) return
                 setCompanyReview(null)
-                if (!contactEmail.edited) void loadContactEmail(null)
+                if (!contactEmail.edited) loadContactEmail(null)
               }} />
             </label>
             {isAdHoc && companyReview ? (
@@ -214,7 +242,7 @@ export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; o
                       setCompanyReview({ ...companyReview, choice })
                       if (contactEmail.edited) return
                       const match = companyReview.matches.find(({ id }) => id === choice)
-                      void loadContactEmail(match?.id ?? null)
+                      loadContactEmail(match?.id ?? null)
                     }}>
                     <option value="" disabled>Choose a company</option>
                     {companyReview.matches.map(({ id, company_name, location, domain }) => (
@@ -252,7 +280,7 @@ export function AddWarrantyForm({ onCancel, onSaved }: { onCancel: () => void; o
         <button type="button" onClick={onCancel} disabled={saving} className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-black text-stone-700 hover:bg-stone-100 disabled:opacity-50">
           Cancel
         </button>
-        <button type="submit" disabled={saving || !selection || loadingContactEmail} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white hover:bg-red-700 disabled:opacity-50">
+        <button type="submit" disabled={!canSave} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white hover:bg-red-700 disabled:opacity-50">
           {saving ? 'Saving...' : 'Save warranty'}
         </button>
       </div>

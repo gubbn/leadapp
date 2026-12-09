@@ -155,13 +155,21 @@ does not retry automatically, because Microsoft 365 may already have accepted it
 ## Maintenance visits and weekly Compass digest
 
 Apply [`docs/maintenance-visits.sql`](docs/maintenance-visits.sql) in the Compass
-Supabase project after the CRM and warranty scripts. You can reapply it to add
-recurrence and booked dates to an existing maintenance visit register.
+Supabase project after the CRM, warranty, and warranty customer scripts. You can
+reapply it to upgrade an existing maintenance visit register.
+
+Each new warranty linked to a company starts a yearly maintenance schedule. The
+first visit is due one year after the warranty was added, using the UK calendar
+date. Edit the first due date or frequency under **Maintenance visits**. A
+warranty without a company starts its schedule when linked. Existing linked
+warranties keep their current schedules.
 
 On a customer record, select Weekly, Monthly, Quarterly, or Yearly and enter
 the last completed visit date. Compass calculates the next due date. When the
 visit takes place, use **Record visit** to save its actual date and calculate
-the following one. The new visit starts as **Action needed to plan**. Use
+the following one for a recurring schedule. **Previous visits** shows completed
+visits newest first and includes the last completed date from existing schedules.
+The next recurring visit starts as **Action needed to plan**. Use
 **Mark as planned** on the customer record or on Today and enter the booked
 visit date. The customer record and Today show it alongside the due date.
 

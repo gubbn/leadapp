@@ -64,6 +64,7 @@ export default function CompanyDetailPage() {
     : String(params.id || '')
 
   const [company, setCompany] = useState<CompanyRow | null>(null)
+  const [warrantyRevision, setWarrantyRevision] = useState(0)
   const [contacts, setContacts] = useState<ContactRow[]>([])
   const [campaignHistory, setCampaignHistory] = useState<CampaignHistoryRow[]>(
     [],
@@ -481,9 +482,10 @@ export default function CompanyDetailPage() {
                 ? { ...current, account_notes: accountNotes }
                 : current)} />
 
-            <CompanyMaintenanceVisits key={company.id} companyId={company.id} isCustomer={relationshipStatus === 'customer'} />
+            <CompanyMaintenanceVisits key={company.id} companyId={company.id} isCustomer={relationshipStatus === 'customer'} warrantyRevision={warrantyRevision} />
 
-            <CompanyWarranties key={`warranties-${company.id}`} companyId={company.id} isCustomer={relationshipStatus === 'customer'} />
+            <CompanyWarranties key={`warranties-${company.id}`} companyId={company.id} companyName={getCompanyName(company) || 'Unnamed company'}
+              onWarrantyAdded={() => setWarrantyRevision((current) => current + 1)} />
 
             <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
               <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
