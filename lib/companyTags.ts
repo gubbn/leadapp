@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const customerCompanyTags = ['#customer'] as const
 export const customerCompanyFilter = `relationship_status.in.(customer,won),tags.cs.{${customerCompanyTags.join(',')}}`
+const internalCompanyTag = '#internal-company'
+export const warrantyCompanyFilter = `${customerCompanyFilter},tags.cs.{${internalCompanyTag}}`
 export const internalItTeamCompanyTag = '#internal-it'
 const customerTagCleanupKey = 'company-customer-tag-cleanup-v1'
 
@@ -62,13 +64,20 @@ export function hasInternalItTeamTag(value: unknown) {
 }
 
 export function setInternalItTeamTag(value: unknown, enabled: boolean) {
-  const tags = readCompanyTags(value).filter(
-    (tag) => tag !== internalItTeamCompanyTag,
-  )
+  return setCompanyTag(value, internalItTeamCompanyTag, enabled)
+}
 
-  return readCompanyTags(
-    enabled ? [...tags, internalItTeamCompanyTag] : tags,
-  )
+export function hasInternalCompanyTag(value: unknown) {
+  return readCompanyTags(value).includes(internalCompanyTag)
+}
+
+export function setInternalCompanyTag(value: unknown, enabled: boolean) {
+  return setCompanyTag(value, internalCompanyTag, enabled)
+}
+
+function setCompanyTag(value: unknown, tag: string, enabled: boolean) {
+  const tags = readCompanyTags(value).filter((current) => current !== tag)
+  return enabled ? [...tags, tag].sort() : tags
 }
 
 export async function removeExistingCustomerTagsOnce(client: SupabaseClient) {

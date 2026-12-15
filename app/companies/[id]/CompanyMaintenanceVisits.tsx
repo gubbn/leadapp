@@ -17,9 +17,9 @@ type CompletedVisit = {
   details: string | null
 }
 
-export default function CompanyMaintenanceVisits({ companyId, isCustomer, warrantyRevision }: {
+export default function CompanyMaintenanceVisits({ companyId, canAddVisits, warrantyRevision }: {
   companyId: string
-  isCustomer: boolean
+  canAddVisits: boolean
   warrantyRevision: number
 }) {
   const [visits, setVisits] = useState<MaintenanceVisit[]>([])
@@ -36,7 +36,7 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer, warran
   const [historyError, setHistoryError] = useState('')
   const [historyRevision, setHistoryRevision] = useState(0)
   const today = warrantyToday()
-  const showSection = !schemaMissing && (isCustomer || visits.length > 0 || Boolean(history?.length))
+  const showSection = !schemaMissing && (canAddVisits || visits.length > 0 || Boolean(history?.length))
   const editingVisit = editor && 'visit' in editor ? editor.visit : null
   const recording = editor?.mode === 'record'
   const firstDueDate = Boolean(frequency && editingVisit?.frequency && !editingVisit.last_visit_date)
@@ -176,7 +176,7 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer, warran
         return
       }
       if (!saved) {
-        setSaveError('This visit changed. Refresh the customer record and try again.')
+        setSaveError('This visit changed. Refresh the company record and try again.')
         return
       }
       setVisits((current) => {
@@ -245,7 +245,7 @@ export default function CompanyMaintenanceVisits({ companyId, isCustomer, warran
     <section id="maintenance-visits" aria-labelledby="maintenance-visits-title" className="mt-6 scroll-mt-28 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <h2 id="maintenance-visits-title" className="text-xl font-black text-stone-950">Maintenance visits</h2>
-        {isCustomer && !loading && !loadError && !editor ? (
+        {canAddVisits && !loading && !loadError && !editor ? (
           <button type="button" onClick={() => openEditor({ mode: 'new' })} className={primaryButton}>Add visit</button>
         ) : null}
       </div>

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { isValidEmail } from '@/lib/marketingImportHelpers'
 import { supabase } from '@/lib/supabaseClient'
 import { NO_WARRANTY_CUSTOMER, validateWarrantyValues, WARRANTY_FIELDS, type WarrantyValues } from '@/lib/warrantyImportHelpers'
-import WarrantyCustomerSelect, { type WarrantyCustomer } from './WarrantyCustomerSelect'
+import WarrantyCompanySelect, { type WarrantyCompany } from './WarrantyCompanySelect'
 
-type CompanyMatch = WarrantyCustomer & { domain: string | null; exact: boolean }
+type CompanyMatch = WarrantyCompany & { domain: string | null; exact: boolean }
 type NamedWarrantyResult = { status: 'saved' } | { status: 'review'; companies: CompanyMatch[] }
 
 export function readWarrantyForm(form: HTMLFormElement): WarrantyValues {
@@ -80,14 +80,14 @@ async function findCustomerEmail(companyId: string, signal: AbortSignal) {
 }
 
 export function AddWarrantyForm({ fixedCompany, onCancel, onSaved }: {
-  fixedCompany?: Pick<WarrantyCustomer, 'id' | 'company_name'>
+  fixedCompany?: Pick<WarrantyCompany, 'id' | 'company_name'>
   onCancel: () => void
   onSaved: () => void
 }) {
   const sourceKey = useRef<string | null>(null)
   const contactRequest = useRef<AbortController | null>(null)
   const companyMatchField = useRef<HTMLSelectElement>(null)
-  const [selection, setSelection] = useState<WarrantyCustomer | 'ad-hoc' | null>(null)
+  const [selection, setSelection] = useState<WarrantyCompany | 'ad-hoc' | null>(null)
   const [companyReview, setCompanyReview] = useState<{ matches: CompanyMatch[]; choice: string } | null>(null)
   const [contactEmail, setContactEmail] = useState<{ value: string; status: 'ready' | 'loading' | 'failed'; edited: boolean }>({
     value: '', status: fixedCompany ? 'loading' : 'ready', edited: false,
@@ -96,8 +96,8 @@ export function AddWarrantyForm({ fixedCompany, onCancel, onSaved }: {
   const [error, setError] = useState('')
   const loadingContactEmail = contactEmail.status === 'loading'
   const isAdHoc = !fixedCompany && selection === 'ad-hoc'
-  const customer = selection === 'ad-hoc' ? null : selection
-  const company = fixedCompany ?? customer
+  const selectedCompany = selection === 'ad-hoc' ? null : selection
+  const company = fixedCompany ?? selectedCompany
   const fixedCompanyId = fixedCompany?.id
   const canSave = Boolean(company || isAdHoc) && !saving && !loadingContactEmail
   const companyMatches = companyReview?.matches
@@ -137,7 +137,7 @@ export function AddWarrantyForm({ fixedCompany, onCancel, onSaved }: {
     void fetchContactEmail(companyId, controller.signal)
   }
 
-  function selectCustomer(nextSelection: WarrantyCustomer | 'ad-hoc' | null) {
+  function selectCompany(nextSelection: WarrantyCompany | 'ad-hoc' | null) {
     setSelection(nextSelection)
     setCompanyReview(null)
     loadContactEmail(nextSelection === 'ad-hoc' ? null : nextSelection?.id ?? null)
@@ -218,11 +218,11 @@ export function AddWarrantyForm({ fixedCompany, onCancel, onSaved }: {
           </div>
         ) : (
           <>
-            <WarrantyCustomerSelect
-              customer={customer}
+            <WarrantyCompanySelect
+              company={selectedCompany}
               disabled={saving}
-              onChange={selectCustomer}
-              adHoc={{ selected: isAdHoc, onSelect: () => selectCustomer('ad-hoc') }}
+              onChange={selectCompany}
+              adHoc={{ selected: isAdHoc, onSelect: () => selectCompany('ad-hoc') }}
             />
             <label hidden={!isAdHoc}>
               <span className="mb-1.5 block text-xs font-black text-stone-700">Customer or company (optional)</span>
@@ -288,13 +288,13 @@ export function AddWarrantyForm({ fixedCompany, onCancel, onSaved }: {
   )
 }
 
-export function LinkWarrantyCustomerDialog({ warranty, onCancel, onSaved }: {
+export function LinkWarrantyCompanyDialog({ warranty, onCancel, onSaved }: {
   warranty: { id: string; customer_name: string | null; product_name: string }
   onCancel: () => void
   onSaved: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [customer, setCustomer] = useState<WarrantyCustomer | null>(null)
+  const [company, setCompany] = useState<WarrantyCompany | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -307,42 +307,42 @@ export function LinkWarrantyCustomerDialog({ warranty, onCancel, onSaved }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving || !customer) return
+    if (saving || !company) return
     setSaving(true)
     setError('')
     try {
       const { data, error } = await supabase.from('warranties')
         .update({
-          company_id: customer.id,
-          ...(warranty.customer_name === null ? { customer_name: customer.company_name } : {}),
+          company_id: company.id,
+          ...(warranty.customer_name === null ? { customer_name: company.company_name } : {}),
           updated_at: new Date().toISOString(),
         })
         .eq('id', warranty.id)
-        .or(`company_id.is.null,company_id.eq.${customer.id}`)
+        .or(`company_id.is.null,company_id.eq.${company.id}`)
         .select('id')
         .maybeSingle()
       if (error) setError(error.message)
       else if (!data) setError('This warranty may have changed. Refresh the page and try again.')
       else onSaved()
     } catch {
-      setError('The customer could not be linked. Try again.')
+      setError('The company could not be linked. Try again.')
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <dialog ref={dialog} aria-labelledby="link-warranty-customer-title"
+    <dialog ref={dialog} aria-labelledby="link-warranty-company-title"
       onCancel={(event) => { event.preventDefault(); if (!saving) onCancel() }}
       className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-stone-950/45 backdrop:backdrop-blur-sm">
       <form onSubmit={save} className="p-6">
-        <h2 id="link-warranty-customer-title" className="text-xl font-black text-stone-950">Link customer</h2>
+        <h2 id="link-warranty-company-title" className="text-xl font-black text-stone-950">Link company</h2>
         <p className="mb-4 mt-1 text-sm font-semibold text-stone-700">{warranty.customer_name ?? NO_WARRANTY_CUSTOMER} · {warranty.product_name}</p>
-        <WarrantyCustomerSelect customer={customer} disabled={saving} onChange={setCustomer} />
+        <WarrantyCompanySelect company={company} disabled={saving} onChange={setCompany} />
         {error ? <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p> : null}
         <div className="mt-6 flex justify-end gap-2">
           <button type="button" onClick={onCancel} disabled={saving} className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-black text-stone-700 hover:bg-stone-100 disabled:opacity-50">Cancel</button>
-          <button type="submit" disabled={saving || !customer} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white hover:bg-red-700 disabled:opacity-50">{saving ? 'Saving…' : 'Link customer'}</button>
+          <button type="submit" disabled={saving || !company} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-black text-white hover:bg-red-700 disabled:opacity-50">{saving ? 'Saving…' : 'Link company'}</button>
         </div>
       </form>
     </dialog>

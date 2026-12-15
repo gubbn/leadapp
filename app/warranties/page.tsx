@@ -31,7 +31,7 @@ import {
 } from '@/lib/warrantyImportHelpers'
 import ImportPanel from './ImportPanel'
 import RenewWarrantyDialog from './RenewWarrantyDialog'
-import { AddWarrantyForm, LinkWarrantyCustomerDialog } from './WarrantyForm'
+import { AddWarrantyForm, LinkWarrantyCompanyDialog } from './WarrantyForm'
 
 type Warranty = {
   id: string
@@ -443,11 +443,11 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
             onSaved={(expiryDate) => completeRenewal(renewingWarranty, expiryDate)} />
         ) : null}
         {linkingWarranty ? (
-          <LinkWarrantyCustomerDialog key={linkingWarranty.id} warranty={linkingWarranty}
+          <LinkWarrantyCompanyDialog key={linkingWarranty.id} warranty={linkingWarranty}
             onCancel={() => setLinkingWarranty(null)}
             onSaved={() => {
               setLinkingWarranty(null)
-              setWarrantyMessage('Customer linked to warranty.')
+              setWarrantyMessage('Company linked to warranty.')
               void loadWarranties()
             }} />
         ) : null}
@@ -539,7 +539,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search customer, product or serial"
+                placeholder="Search company, product or serial"
                 className="form-input sm:w-72"
               />
               <select
@@ -577,7 +577,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
                 <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                   <tr>
                     <th className="px-5 py-3">Expiry</th>
-                    <th className="px-5 py-3">Customer</th>
+                    <th className="px-5 py-3">Company</th>
                     <th className="px-5 py-3">Warranty / product</th>
                     <th className="px-5 py-3">Contact</th>
                     <th className="px-5 py-3">Action</th>
@@ -594,7 +594,7 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
                       onStatusChange={(status) =>
                         void updateStatus(warranty, status)
                       }
-                      onLinkCustomer={customerSetupRequired ? undefined : () => setLinkingWarranty(warranty)}
+                      onLinkCompany={customerSetupRequired ? undefined : () => setLinkingWarranty(warranty)}
                       onDelete={() => void deleteWarranty(warranty)}
                     />
                   ))}
@@ -620,7 +620,7 @@ function WarrantyTableRow({
   deleting,
   deleteDisabled,
   onStatusChange,
-  onLinkCustomer,
+  onLinkCompany,
   onDelete,
 }: {
   warranty: Warranty
@@ -628,7 +628,7 @@ function WarrantyTableRow({
   deleting: boolean
   deleteDisabled: boolean
   onStatusChange: (status: WarrantyStatus) => void
-  onLinkCustomer?: () => void
+  onLinkCompany?: () => void
   onDelete: () => void
 }) {
   const days = daysFromToday(warranty.expiry_date)
@@ -654,10 +654,10 @@ function WarrantyTableRow({
         {warranty.owner_name ? (
           <p className="mt-1 text-xs text-stone-500">Owner: {warranty.owner_name}</p>
         ) : null}
-        {!warranty.company_id && onLinkCustomer ? (
-          <button type="button" onClick={onLinkCustomer} disabled={saving}
-            aria-label={`Link customer for ${customerName} · ${warranty.product_name}`}
-            className="mt-1 text-xs font-bold text-red-700 hover:underline disabled:opacity-50">Link customer</button>
+        {!warranty.company_id && onLinkCompany ? (
+          <button type="button" onClick={onLinkCompany} disabled={saving}
+            aria-label={`Link company for ${customerName} · ${warranty.product_name}`}
+            className="mt-1 text-xs font-bold text-red-700 hover:underline disabled:opacity-50">Link company</button>
         ) : null}
       </td>
       <td className="px-5 py-4">

@@ -97,7 +97,9 @@ present, customer, product, serial number and expiry date form the match key.
 Apply [`docs/warranty-customers.sql`](docs/warranty-customers.sql) after the
 warranty table and CRM company status and tags have been set up. Reapply the
 script on existing installations to enable company matching for ad-hoc entries.
-Select an existing customer or **Add ad-hoc warranty** when adding a warranty.
+Select a customer, an internal company, or **Add ad-hoc warranty** when adding a
+warranty. To include your own business, open its company record and select
+**Internal company** under **Edit details**.
 If you enter a name, Compass checks for matching companies when you save. Pick
 an existing match or, when there is no exact match, create a customer company.
 Leave the name blank to save an unlinked warranty. Linked warranties appear on

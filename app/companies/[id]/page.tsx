@@ -15,9 +15,11 @@ import { isValidEmail } from '@/lib/marketingImportHelpers'
 import {
   companyTagsToInput,
   hasCustomerCompanyTag,
+  hasInternalCompanyTag,
   hasInternalItTeamTag,
   parseCompanyTags,
   readCompanyTags,
+  setInternalCompanyTag,
   setInternalItTeamTag,
 } from '@/lib/companyTags'
 import {
@@ -96,6 +98,7 @@ export default function CompanyDetailPage() {
     if (manualStatus) return manualStatus
     return getRelationshipStatus(contacts, campaignHistory)
   }, [company, contacts, campaignHistory])
+  const isInternalCompany = hasInternalCompanyTag(company?.tags)
 
   const stats = useMemo(() => {
     const selected = campaignHistory.length
@@ -390,6 +393,9 @@ export default function CompanyDetailPage() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <RelationshipBadge status={relationshipStatus} />
+                    {isInternalCompany ? (
+                      <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">Internal company</span>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => setEditingDetails(true)}
@@ -482,7 +488,7 @@ export default function CompanyDetailPage() {
                 ? { ...current, account_notes: accountNotes }
                 : current)} />
 
-            <CompanyMaintenanceVisits key={company.id} companyId={company.id} isCustomer={relationshipStatus === 'customer'} warrantyRevision={warrantyRevision} />
+            <CompanyMaintenanceVisits key={company.id} companyId={company.id} canAddVisits={relationshipStatus === 'customer' || isInternalCompany} warrantyRevision={warrantyRevision} />
 
             <CompanyWarranties key={`warranties-${company.id}`} companyId={company.id} companyName={getCompanyName(company) || 'Unnamed company'}
               onWarrantyAdded={() => setWarrantyRevision((current) => current + 1)} />
@@ -1353,6 +1359,9 @@ function CompanyDetailsEditor({
           </label>
           <EditorCheckbox checked={draft.dnc} onChange={(value) => update('dnc', value)} title="Do not contact" description="Exclude this company from outreach." />
           <EditorCheckbox checked={draft.internalItTeam} onChange={(value) => update('internalItTeam', value)} title="Internal IT team" description="This company has its own internal IT staff." />
+          <EditorCheckbox checked={hasInternalCompanyTag(draft.tags)}
+            onChange={(enabled) => update('tags', companyTagsToInput(setInternalCompanyTag(draft.tags, enabled)))}
+            title="Internal company" description="Include this company in the warranty company list." />
           <EditorCheckbox checked={logActivity} onChange={setLogActivity} title="Add to recent activity" description="Record a summary of the fields changed." highlighted />
         </div>
 
