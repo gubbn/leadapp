@@ -336,11 +336,59 @@ test('Microsoft pricing access follows the administrator group even when the pas
     './userSettingsServer': { getSettingsAccount: async () => account },
     './priceList': { priceRole: () => 'editor' },
   })
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'none', canBuild: false, canDelete: false })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'none', canBuild: false, canDelete: false, canManageTerms: false })
   account.direct = entraPermissions([administrators], groups)
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: true })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: true, canManageTerms: true })
   account.direct = null
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: false })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: false, canManageTerms: false })
+})
+
+test('quote users can select terms and only Microsoft administrators can manage the shared library', async () => {
+  let account = null
+  let variant
+  const routes = load('app/api/quotes/terms/route', {
+    '@/lib/priceAccess': { quoteAccount: async () => account },
+    '@/lib/quoteBuilder': load('lib/quoteBuilder'),
+    '@/lib/quoteTermsServer': {
+      getTerms: async () => variant ? [variant] : [],
+      saveTerms: async (fields, actor, previous) => {
+        assert.equal(actor, staff)
+        assert.deepEqual(Object.keys(fields).sort(), ['body', 'name'])
+        if (previous && previous.revision !== variant.revision) return 'conflict'
+        if (!previous && variant) return 'duplicate'
+        variant = { ...fields, id: makeId(24), revision: (previous?.revision ?? 0) + 1 }
+        return variant
+      },
+    },
+  })
+  const create = { name: '  Hardware  ', body: 'First line\r\nSecond line', updated_by: master, canManageTerms: true }
+  const send = (method, data, site = 'same-origin') => routes[method](new Request(origin + '/api/quotes/terms', {
+    method, headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': site }, body: JSON.stringify(data),
+  }))
+  assert.equal((await routes.GET()).status, 401)
+  assert.equal((await send('POST', create)).status, 401)
+  account = { userId: staff, canBuild: false, canManageTerms: false }
+  assert.equal((await routes.GET()).status, 403)
+  account.canBuild = true
+  assert.deepEqual(await (await routes.GET()).json(), { canManage: false, variants: [] })
+  assert.equal((await send('POST', create)).status, 403)
+  assert.equal((await send('PATCH', create)).status, 403)
+  account.canManageTerms = true
+  assert.equal((await send('POST', create, 'cross-site')).status, 400)
+  assert.equal((await send('POST', { ...create, body: ' ' })).status, 400)
+  assert.equal((await send('POST', { ...create, body: 'a'.repeat(50001) })).status, 400)
+  assert.equal((await send('PATCH', create)).status, 400)
+  assert.equal((await send('POST', create)).status, 201)
+  assert.deepEqual(variant, { name: 'Hardware', body: 'First line\nSecond line', id: makeId(24), revision: 1 })
+  assert.equal((await send('POST', create)).status, 409)
+  const edit = { ...variant, body: 'Updated' }
+  assert.equal((await send('PATCH', edit)).status, 200)
+  assert.equal((await send('PATCH', edit)).status, 409)
+  assert.equal(variant.revision, 2)
+  account.canManageTerms = false
+  const response = await routes.GET()
+  assert.match(response.headers.get('Cache-Control'), /no-store/)
+  assert.deepEqual(await response.json(), { variants: [variant], canManage: false })
 })
 
 test('the quote builder only accepts authorised supplier comparisons', async () => {

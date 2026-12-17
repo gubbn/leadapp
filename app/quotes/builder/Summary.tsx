@@ -1,5 +1,6 @@
+import Image from 'next/image'
 import { Eye, Printer } from 'lucide-react'
-import { calculate, money, type CustomerCopy } from '@/lib/quoteBuilder'
+import { calculate, money, readyToIssue, type CustomerCopy } from '@/lib/quoteBuilder'
 import { primary, secondary } from './Assist'
 import { addBusinessDays } from '@/lib/quoteActions'
 
@@ -12,7 +13,8 @@ export function trackerNotes(copy: CustomerCopy) {
     ...copy.lines.map(item => `${item.quantity} × ${item.name} at ${money(item.price)} · ${billing(item.term)} · ${amount(item.net)} ex VAT${item.note ? '\n' + item.note : ''}`),
     '', 'VAT ' + copy.vat + '%',
     ...copy.summary.map((s, i) => `${periods[i]} · ${amount(s.net)} + ${amount(s.tax)} VAT = ${amount(s.gross)}`),
-    '', copy.message,
+    ...(copy.message ? ['', copy.message] : []),
+    ...(copy.terms ? ['', 'Terms and conditions', copy.terms] : []),
   ].join('\n').trim()
 }
 
@@ -55,17 +57,30 @@ export function Preview({ copy, company, contact, back, record, busy, error, che
   copy: CustomerCopy; company: string; contact: string; back: () => void; record: () => void
   busy: boolean; error: string; checks: number
 }) {
-  const ready = !!(company && contact && copy.reference && copy.date)
+  const ready = readyToIssue(copy, company, contact)
+  const missing = [
+    !copy.terms && 'choose a terms variant',
+    !(company.trim() && contact.trim() && copy.reference && copy.date) && 'complete the company, contact, quote number and date',
+  ].filter(Boolean)
   return <main className="quote-preview mx-auto w-full max-w-4xl px-4 py-8 print:max-w-none print:p-0">
     <div className="mb-4 flex flex-wrap justify-between gap-3 print:hidden">
       <button className={secondary} disabled={busy} onClick={back}>← Edit quote</button>
       <button className={primary} disabled={!ready} onClick={() => window.print()}><Printer size={16} /> Print / Save PDF</button>
     </div>
-    <article className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-10 print:border-none print:p-0 print:shadow-none">
-      <div className="flex flex-wrap justify-between gap-4 border-b-2 border-red-600 pb-6">
-        <div><p className="font-black tracking-tight text-red-700">Fixing IT</p><h1 className="mt-2 text-3xl font-black">Quotation</h1></div>
-        <div className="text-right"><p className="font-bold">{copy.reference || 'Draft'}</p><p>{copy.date.split('-').reverse().join('/')}</p></div>
-      </div>
+    {!ready && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800" role="status">
+      Before printing or recording, {missing.join(' and ')}.
+    </p>}
+    <article className={'rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-10 print:border-none print:p-0 print:shadow-none' + (ready ? '' : ' print:hidden')}>
+      <header className="flex break-inside-avoid items-center justify-between gap-4 border-b-2 border-red-600 pb-5">
+        <div className="quote-logo shrink-0 overflow-hidden rounded-xl bg-[#1c211f]">
+          <Image src="/fixing-it-white.png" alt="Fixing IT" width={1112} height={1017} unoptimized loading="eager"
+            className="-m-3 h-auto w-32 max-w-none sm:w-40" />
+        </div>
+        <div className="min-w-0 text-right wrap-anywhere">
+          <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Quotation</h1>
+          <p className="mt-1 font-bold">{copy.reference || 'Draft'}</p><p>{copy.date.split('-').reverse().join('/')}</p>
+        </div>
+      </header>
       <div className="my-6"><h2 className="text-xl font-bold">{company}</h2><p>{contact}</p></div>
       <table className="w-full text-right text-xs tabular-nums sm:text-sm">
         <thead><tr className="border-b border-stone-300"><th className="pb-2 text-left">Description</th><th>Qty</th><th>Unit</th><th>Ex VAT</th></tr></thead>
@@ -81,15 +96,19 @@ export function Preview({ copy, company, contact, back, record, busy, error, che
           <td className="py-2 text-left">{periods[i]}</td><td>{amount(row.net)}</td><td>{amount(row.tax)}</td><td>{amount(row.gross)}</td>
         </tr>)}</tbody>
       </table>
-      <p className="mt-6 text-sm whitespace-pre-wrap wrap-anywhere">{copy.message}</p>
+      {copy.message && <p className="mt-6 text-sm whitespace-pre-wrap wrap-anywhere">{copy.message}</p>}
+      {copy.terms && <section className="mt-8 border-t border-stone-300 pt-4">
+        <h2 className="mb-2 break-after-avoid text-sm font-bold">Terms and conditions</h2>
+        <p className="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere [orphans:3] [widows:3]">{copy.terms}</p>
+      </section>}
     </article>
-    <section className="mt-5 grid gap-3 rounded-xl border border-stone-200 bg-white p-5 text-sm print:hidden">
-      {!ready ? <p>Choose a company and contact, then add a quote number and date before printing or recording.</p> : <>
+    {(ready || error) && <section className="mt-5 grid gap-3 rounded-xl border border-stone-200 bg-white p-5 text-sm print:hidden">
+      {ready && <>
         <p>Recording creates an issued quote in Compass with a follow-up on {addBusinessDays(copy.date, 5)}. It doesn’t send an email.</p>
         {checks > 0 && <p className="text-amber-800">Review {checks} unchecked {checks === 1 ? 'price' : 'prices'} before issuing.</p>}
         <button className={primary} disabled={busy} onClick={record}>{busy ? 'Recording…' : 'Record as issued'}</button>
       </>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
-    </section>
+    </section>}
   </main>
 }

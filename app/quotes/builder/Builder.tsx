@@ -7,10 +7,11 @@ import { ArrowLeft, ListFilter, Plus, Save, ShoppingBag } from 'lucide-react'
 import AppHeader from '@/app/components/AppHeader'
 import { supabase } from '@/lib/supabaseClient'
 import { addBusinessDays } from '@/lib/quoteActions'
-import { calculate, customerCopy, newLine, recommendations, stale, unitPrice, type Catalogue, type Draft, type Line } from '@/lib/quoteBuilder'
+import { calculate, customerCopy, newLine, readyToIssue, recommendations, stale, unitPrice, type Catalogue, type Draft, type Line } from '@/lib/quoteBuilder'
 import { field, label, primary, secondary, type Sources } from './Assist'
 import { EditLine, numeric, Picker } from './Lines'
 import { Preview, Summary, trackerNotes } from './Summary'
+import Terms from './Terms'
 
 type Company = { id: string; company_name: string }
 type Contact = { id: string; company_id: string; first_name: string | null; last_name: string | null }
@@ -143,7 +144,7 @@ export default function Builder({ catalogue, today, sources, internal }: {
   }
 
   async function record() {
-    if (busy || !company || !contact || !copy?.reference || !copy.date) return
+    if (busy || !company || !contact || !copy || !readyToIssue(copy, company.company_name, contactName(contact))) return
     if (draft.deal && !opportunities.some(d => d.id === draft.deal)) {
       setError('Choose an open opportunity or remove the link.')
       return
@@ -169,10 +170,10 @@ export default function Builder({ catalogue, today, sources, internal }: {
 
   return <>
     <div className="hidden print:block">
-      {copy && company && contact && copy.reference && copy.date
+      {copy && company && contact && readyToIssue(copy, company.company_name, contactName(contact))
         ? <Preview {...{ copy, busy, error, checks, record }} company={company.company_name}
             contact={contactName(contact)} back={() => setPreview(false)} />
-        : <p>Complete the quote and check Customer preview before printing.</p>}
+        : <p>Complete the quote and choose a terms variant before printing.</p>}
     </div>
     <main className="min-h-screen text-stone-900 print:hidden">
     <AppHeader />
@@ -244,8 +245,9 @@ export default function Builder({ catalogue, today, sources, internal }: {
                 : <span key={name}>{name}</span>)}
             </div>}
             <label className={label}>Customer message
-              <textarea className={field} rows={3} maxLength={3000} placeholder="Scope, assumptions or terms to print on this quote" value={draft.message} onChange={e => change({ message: e.target.value })} /></label>
+              <textarea className={field} rows={3} maxLength={3000} placeholder="Scope, assumptions or a message for the customer" value={draft.message} onChange={e => change({ message: e.target.value })} /></label>
           </section>
+          <Terms value={draft.terms} choose={terms => change({ terms })} />
         </fieldset>
         <Summary internal={internal} totals={totals} checks={checks} preview={() => { setPreview(true); setError(''); window.scrollTo(0, 0) }} />
       </div>

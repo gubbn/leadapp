@@ -6,6 +6,7 @@ node_modules
 private/quote-catalogue.json
 private/price-access.json
 private/price-changes
+private/quote-terms
 private/entra-preview
 outputs
 *.xlsm

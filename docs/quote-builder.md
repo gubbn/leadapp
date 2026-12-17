@@ -4,11 +4,12 @@ Open **Revenue → Quote builder** or choose **Build a quote** on the Quotes pag
 
 ## Prepare the workspace
 
-1. Use the normal Compass login configuration, including the Supabase URL, publishable/anon key and existing sign-in policy. No service-role key is required by the builder. Use the repository lockfile and Node 24 or later.
+1. Use the normal Compass login configuration, including the Supabase URL, publishable/anon key and existing sign-in policy. Hosted terms and price storage use the existing server-only service-role key. Use the repository lockfile and Node 24 or later.
 2. Recalculate and save the original model in Excel before importing. From the project directory run `npm run quotes:import -- "C:\path\to\Fixing IT Price Model.xlsm"`. This reads the saved cell values and never runs macros. The local server reads `private/quote-catalogue.json`, which is ignored by Git and excluded from Docker builds. Docker Compose's development bind mount includes this local file.
 3. For a hosted deployment, provide the **minified** JSON as the server-only `QUOTE_CATALOGUE_JSON` secret or mount the file privately at runtime. The environment value takes precedence. Do not prefix it with `NEXT_PUBLIC_`, put it in `public/`, paste it into chat or commit it. Import again and refresh that secret when the price book changes.
 4. Apply [quote-builder.sql](quote-builder.sql) once in the Compass Supabase database after the usual CRM schema. It adds a private working table and ownership policy. If unavailable, manual quoting and printing still work. The existing quotes table is unchanged.
-5. Configure any integrations below on the server and restart or redeploy Compass. Run `npm run test:quotes` and `npm run test:auth`. The original model spot checks run when the local catalogue exists.
+5. Apply [quote-terms.sql](quote-terms.sql) once for hosted terms. It creates an empty shared library with row level security and no direct browser access. The application server checks the signed-in user before reading or changing variants. Local development uses the ignored `private/quote-terms/` directory unless `QUOTE_PRICE_STORE=supabase` is explicitly set.
+6. Configure any integrations below on the server and restart or redeploy Compass. Run `npm run test:quotes` and `npm run test:auth`. The original model spot checks run when the local catalogue exists.
 
 ## Restricted price list
 
@@ -64,6 +65,15 @@ Search by product name, bundle or original row number. **Check due** includes mi
 Docker stores revisions under `private/price-changes/` on the host. Back up that directory with the imported catalogue. The access file, imported prices and change files are excluded from Git and Docker images. Each revision contains a product ID, prices, check date, timestamp and account UUID. Reimporting preserves overrides for unchanged product names. Renaming a product in the workbook creates a new ID. Compass products store their name, restriction and any Pax8 mapping in the same price revision. Keep their names distinct from future additions to the workbook.
 
 For shared hosting, apply [quote-prices.sql](quote-prices.sql) to the Compass database and configure the server-only `SUPABASE_SERVICE_ROLE_KEY` and `QUOTE_PRICE_STORE=supabase`. The price revision table and view are accessible only through the server. Vercel and deployments using `QUOTE_CATALOGUE_JSON` select database storage by default. Only use `QUOTE_PRICE_STORE=file` on a server with a persistent, private writable directory. Local revisions do not automatically transfer to a hosted database.
+
+## Logo and terms
+
+The customer preview and PDF automatically show the Fixing IT logo at the top. Print uses dark ink on white so the logo stays visible with background graphics turned off.
+
+1. Sign in with Microsoft 365 as a member of **Compass-Administrators**. Open **Quote builder → Terms and conditions → Add variant**.
+2. Give it an internal name, paste the approved wording and click **Save and select**. Each variant is shared with the team. The name stays internal. The text prints below the customer message with its paragraph breaks.
+3. Anyone with quote access can select one variant and use **Review wording** to check it. A draft can be saved without terms. Choose a variant before printing or recording a quote, including when reopening older drafts.
+4. To change a shared variant, select its current version and choose **Edit variant**. Saving it updates the current quote and makes the wording available for future selections. Use **Add variant** to keep both choices in the list. Reopened drafts keep their saved text until someone selects a replacement. Issued quote notes include the wording used at the time of issue.
 
 ## Quote workflow
 

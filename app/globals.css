@@ -177,8 +177,10 @@ html[data-theme="dark"] .bg-violet-100 { background-color: #382d49; }
 html[data-theme="dark"] .text-violet-700 { color: #d7bfff; }
 
 @media print {
-  html:has(.quote-preview) {
+  /* Outrank the screen theme, including :root[data-theme="dark"]. */
+  html:root:has(.quote-preview) {
     color-scheme: light;
+    background: white;
     --background: white;
     --surface: white;
     --foreground: #101312;
@@ -193,7 +195,17 @@ html[data-theme="dark"] .text-violet-700 { color: #d7bfff; }
 
   .quote-preview article {
     padding: 0;
+    border-radius: 0;
     color: #101312;
+  }
+
+  /* Keep the white artwork legible even with background graphics disabled. */
+  .quote-preview .quote-logo {
+    background: transparent;
+  }
+
+  .quote-preview .quote-logo img {
+    filter: brightness(0);
   }
 
   .quote-preview .text-red-700 {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { calculate, customerCopy, newLine, stale, recommendations } from '../lib/quoteBuilder.ts'
+import { calculate, customerCopy, newLine, readyToIssue, stale, recommendations, termsSnapshot } from '../lib/quoteBuilder.ts'
 import { comparePrices, gatewayRates, paxRates, searchPaxProducts, suppliers } from '../lib/quoteSuppliers.ts'
 import { mergePrices, priceError, priceRole, pricesOf, sellingCatalogue } from '../lib/priceList.ts'
 
@@ -49,6 +49,29 @@ test('a waived onboarding charge requires a 36-month recurring item', () => {
   const value = calculate(draft(free, make({ term: 36, offer: 68, pricing: 'offer', quantity: 2 })))
   assert.deepEqual(value.errors, [])
   assert.equal(value.threeYears.net, 489600)
+})
+
+test('only the selected terms wording reaches the customer and a saved draft retains its chosen revision', () => {
+  const template = { name: 'Private variant name', revision: 1, id: '00000000-0000-0000-0000-000000000002',
+    body: 'Paragraph A.\n\nParagraph B.', updated_by: 'Internal staff ID' }
+  const d = { ...demo, terms: termsSnapshot(template) }
+  template.body = 'Updated paragraph'
+  const restored = JSON.parse(JSON.stringify(d))
+  const copy = customerCopy(restored, calculate(restored))
+  assert.equal(copy.terms, 'Paragraph A.\n\nParagraph B.')
+  assert.equal(readyToIssue(copy, 'Business', 'Contact'), true)
+  assert.equal(readyToIssue(copy, '', 'Contact'), false)
+  assert.doesNotMatch(JSON.stringify(copy), /Private variant|Internal staff|00000000|revision|Updated paragraph/)
+  assert.equal(customerCopy({ ...d, terms: undefined }, calculate(d)).terms, '')
+})
+
+test('an incomplete or old draft remains previewable but cannot be printed or issued without a variant', () => {
+  for (const terms of [undefined, null, {}, 'text', { id: 'invalid', revision: 1, name: 'Terms', body: 'No' },
+    { id: '00000000-0000-0000-0000-000000000001', revision: 2, name: 'Terms', body: '  \n' }]) {
+    const copy = customerCopy({ ...demo, terms }, calculate(demo))
+    assert.ok(copy)
+    assert.equal(readyToIssue(copy, 'Business', 'Contact'), false)
+  }
 })
 
 test('customer copy excludes all internal fields and unselected private catalogue data', () => {

@@ -39,6 +39,25 @@ export type Line = {
   note: string
 }
 
+export type QuoteTerms = { id: string; revision: number; name: string; body: string }
+
+export function termsFields(name: unknown, body: unknown) {
+  if (typeof name !== 'string' || typeof body !== 'string') return null
+  const title = name.trim().replace(/\s+/g, ' ')
+  const wording = body.replace(/\r\n?/g, '\n').trim()
+  if (!title || !wording || title.length > 100 || wording.length > 50000 ||
+    title.includes('\0') || wording.includes('\0')) return null
+  return { name: title, body: wording }
+}
+
+// The selected version travels with the draft, including when its template is edited later.
+export function termsSnapshot(value?: QuoteTerms): QuoteTerms | undefined {
+  if (!value || typeof value.id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value.id) ||
+    !Number.isSafeInteger(value.revision) || value.revision < 1) return
+  const fields = termsFields(value.name, value.body)
+  if (fields) return { id: value.id, revision: value.revision, ...fields }
+}
+
 export type Draft = {
   company: string
   contact: string
@@ -48,6 +67,7 @@ export type Draft = {
   vat: number | null
   lines: Line[]
   message: string
+  terms?: QuoteTerms
 }
 
 export function newLine(product?: Product, quantity = 1): Line {
@@ -145,6 +165,7 @@ export function customerCopy(draft: Draft, totals: ReturnType<typeof calculate>)
   const summary = [totals.once, totals.monthly, totals.first].map(({ net, tax, gross }) => ({ net, tax, gross }))
   return {
     reference: draft.reference.trim(), date: draft.date, vat: draft.vat, message: draft.message.trim(),
+    terms: termsSnapshot(draft.terms)?.body ?? '',
     lines: totals.rows.map(({ line, price, net }) => ({
       name: line.name.trim(), quantity: line.quantity, term: line.term,
       price: price!, net: net!, note: line.note.trim(),
@@ -154,3 +175,7 @@ export function customerCopy(draft: Draft, totals: ReturnType<typeof calculate>)
 }
 
 export type CustomerCopy = NonNullable<ReturnType<typeof customerCopy>>
+
+export function readyToIssue(copy: CustomerCopy, company: string, contact: string) {
+  return !!(company.trim() && contact.trim() && copy.reference && copy.date && copy.terms.trim())
+}
