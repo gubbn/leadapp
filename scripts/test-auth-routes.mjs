@@ -1,0 +1,542 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+import * as jose from 'jose'
+
+const require = createRequire(import.meta.url)
+const { NextRequest } = require('next/server')
+const origin = 'https://compass.example'
+const makeId = n => '00000000-0000-0000-0000-00000000000' + n
+const [master, staff, tenant, clientId, oid, users, administrators] = [1,2,3,4,5,6,7].map(makeId)
+const issuer = 'https://login.microsoftonline.com/' + tenant + '/v2.0'
+const signing = await jose.generateKeyPair('RS256')
+const db = await jose.generateKeyPair('ES256', { extractable: true })
+const keyset = jose.createLocalJWKSet({ keys: [{ ...await jose.exportJWK(signing.publicKey), kid: 'fixture' }] })
+const fixtures = {
+  'server-only': {},
+  jose: { ...jose, createRemoteJWKSet: () => keyset },
+  './supabaseAdmin': { createSupabaseAdminClient: () => null },
+}
+
+function load(path, overrides = {}) {
+  const filename = fileURLToPath(new URL('../' + path + '.ts', import.meta.url))
+  const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  const exports = {}
+  const imports = { ...fixtures, ...overrides }
+  new Function('exports', 'require', outputText)(exports, id => imports[id] ?? require(id))
+  return exports
+}
+
+for (const name of ['authPolicy', 'authConfig', 'previewDatabase', 'entra', 'compassDatabase']) {
+  const mod = load('lib/' + name)
+  fixtures['./' + name] = fixtures['@/lib/' + name] = mod
+}
+const config = fixtures['./authConfig']
+const entra = fixtures['./entra']
+const database = fixtures['./compassDatabase']
+const start = load('app/auth/microsoft/route').GET
+const sqlKey = JSON.stringify({ ...await jose.exportJWK(db.privateKey), kid: 'db-test', alg: 'ES256', key_ops: ['sign', 'verify'] })
+function setup({ id = master, sub = id, method = 'password', dbError = null } = {}) {
+  Object.assign(process.env, {
+    NODE_ENV: 'production', AUTH_MODE: 'm365', AUTH_MASTER_USER_ID: master, AUTH_APP_URL: origin,
+    M365_SSO_CLIENT_ID: clientId, M365_SSO_TENANT_ID: tenant, M365_SSO_CLIENT_SECRET: 'fixture',
+    M365_SSO_USE_SHARED_CREDENTIAL: 'false', COMPASS_SESSION_SECRET: randomBytes(32).toString('base64url'),
+    COMPASS_PREVIEW_USER_ID: '', COMPASS_PREVIEW_LOGIN: '',
+    ENTRA_GROUP_USERS: users, ENTRA_GROUP_ADMINISTRATORS: administrators,
+    ENTRA_ACCOUNT_MAP: JSON.stringify({ [oid]: staff }),
+    COMPASS_DATABASE_SIGNING_JWK: sqlKey,
+  })
+  const auth = {
+    async signInWithPassword() { return { data: { user: { id } } } },
+    async getClaims() { return { data: { claims: { sub, amr: [{ method }] } } } },
+    async signOut({ scope }) { auth.signedOut = scope },
+  }
+  const session = { dbToken: '', lookups: 0 }
+  const route = name => load('app/auth/' + name + '/route', {
+    '@/lib/supabaseServer': { createSupabaseServerClient: async () => ({ auth }) },
+    '@/lib/compassDatabase': {
+      ...database,
+      mappedUser: async id => {
+        session.lookups++
+        return id === staff ? { id } : null
+      },
+      createDatabaseClient: token => {
+        session.dbToken = token
+        return { from: () => ({ select: () => ({ limit: async () => ({ error: dbError }) }) }) }
+      },
+    },
+  })
+  const finish = route('callback').GET
+  const password = (from = origin) => route('password').POST(new Request(origin + '/auth/password', {
+    method: 'POST', headers: { origin: from }, body: JSON.stringify({ email: 'fixture@example.invalid', password: 'test' }),
+  }))
+  return { auth, finish, password, session }
+}
+async function flow(base = origin, check = false) {
+  const page = '/quotes/prices?q=private'
+  const host = new URL(base).host
+  const res = await start(new NextRequest(base + '/auth/microsoft?next=' + encodeURIComponent(page) + (check ? '&check=1' : ''), {
+    headers: { host },
+  }))
+  const location = new URL(res.headers.get('location'))
+  const query = location.searchParams
+  const cookie = res.headers.get('set-cookie') ?? ''
+  const state = res.cookies.get(entra.stateCookie)?.value
+  const request = (args = { code: 'fixture' }, cookieHeader = 'compass-signin=' + state) =>
+    new NextRequest(base + '/auth/callback?' + new URLSearchParams({ state: query.get('state'), ...args }), {
+      headers: { host, cookie: cookieHeader },
+    })
+  return { page, location, query, request, cookie }
+}
+async function identity(nonce, extra = {}, key = signing.privateKey) {
+  const now = Math.floor(Date.now() / 1000)
+  return new jose.SignJWT({ oid, tid: tenant, sub: 'opaque', ver: '2.0', nonce, groups: [administrators],
+    iss: issuer, aud: clientId, iat: now, nbf: now, exp: now + 3500, ...extra })
+    .setProtectedHeader({ alg: 'RS256', kid: 'fixture' }).sign(key)
+}
+
+test('direct Microsoft redirect has a fixed callback, fresh state, nonce and PKCE with no private destination', async () => {
+  setup()
+  const { location, query, cookie } = await flow()
+  assert.equal(location.origin + location.pathname, issuer.replace('/v2.0', '/oauth2/v2.0/authorize'))
+  assert.equal(query.get('client_id'), clientId)
+  assert.equal(query.get('redirect_uri'), origin + '/auth/callback')
+  assert.equal(query.get('code_challenge_method'), 'S256')
+  assert.equal(location.href.includes('private'), false)
+  assert.equal(location.href.includes('fixture'), false)
+  assert.ok(query.get('state') && query.get('nonce'))
+  assert.notEqual((await flow()).query.get('state'), query.get('state'))
+  for (const flag of ['HttpOnly', 'Secure', 'SameSite=lax', 'Max-Age=600']) assert.ok(cookie.includes(flag))
+})
+
+test('checks Microsoft signatures, tenant, audience, nonce, expiration and overage', async () => {
+  setup()
+  const verify = async (extra, key) => entra.verifyMicrosoft(config.getAuthConfig(), await identity('n', extra, key), 'n')
+  const other = await jose.generateKeyPair('RS256')
+  await assert.rejects(verify({}, other.privateKey))
+  for (const changes of [{ iss: 'other' }, { aud: 'other' }, { exp: 1 }, { nbf: 4102444800 }]) {
+    await assert.rejects(verify(changes))
+  }
+  for (const changes of [{ nonce: 'other' }, { tid: master }, { oid: 'invalid' }]) {
+    assert.deepEqual(await verify(changes), { error: 'sso_failed' })
+  }
+  for (const changes of [{ hasgroups: true }, { _claim_names: { groups: 'src1' } }]) {
+    assert.deepEqual(await verify(changes), { error: 'group_claim_overage' })
+  }
+  assert.deepEqual(await verify({ groups: undefined, roles: [administrators] }), { error: 'group_claim_missing' })
+  assert.deepEqual(await verify({ groups: ['Compass-Administrators'] }), { error: 'group_claim_format' })
+  assert.deepEqual(await verify({ groups: [makeId(8)], email: 'master@example.com' }), { error: 'group_check_failed' })
+})
+
+test('workspace login denies a verified but unmapped Microsoft user before a database lookup', async t => {
+  const { finish, session } = setup()
+  const { query, request } = await flow()
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ id_token: await identity(query.get('nonce'), { oid: master }) }))
+  const res = await finish(request({ code: 'fixture', check: '1' }))
+  assert.equal(new URL(res.headers.get('location')).searchParams.get('error'), 'access_denied')
+  assert.equal(session.lookups, 0)
+  assert.equal(res.cookies.has(entra.sessionCookie), false)
+  assert.equal(res.cookies.has(entra.checkCookie), false)
+})
+
+test('only localhost in development preview offers the group check, with no account or database setup', async t => {
+  const { finish, session } = setup()
+  const local = 'http://localhost:3000'
+  assert.equal((await flow(local, true)).query.get('error'), 'sso_unavailable')
+  process.env.NODE_ENV = 'development'
+  process.env.AUTH_MODE = 'm365-preview'
+  assert.equal((await flow(origin, true)).query.get('error'), 'sso_unavailable')
+  delete process.env.AUTH_MASTER_USER_ID
+  delete process.env.ENTRA_ACCOUNT_MAP
+  delete process.env.COMPASS_DATABASE_SIGNING_JWK
+  assert.equal((await flow(local)).query.get('error'), 'sso_unavailable')
+  let idToken
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ id_token: idToken }))
+  let lastResult
+  for (const groups of [[users], [administrators], [administrators, users], [], [makeId(9)]]) {
+    const { query, request } = await flow(local, true)
+    assert.equal(query.get('redirect_uri'), local + '/auth/callback')
+    assert.equal(query.get('prompt'), 'select_account')
+    idToken = await identity(query.get('nonce'), { groups })
+    const res = await finish(request({ code: 'fixture', check: '0' }))
+    const location = new URL(res.headers.get('location'))
+    assert.equal(location.pathname, '/login')
+    assert.equal(location.href.includes(oid), false)
+    assert.equal(res.cookies.has(entra.sessionCookie), false)
+    assert.equal(session.lookups, 0)
+    assert.equal(session.dbToken, '')
+    if (!groups.includes(users) && !groups.includes(administrators)) {
+      assert.equal(location.searchParams.get('error'), groups.length ? 'group_check_failed' : 'group_claim_missing')
+      assert.equal(res.cookies.has(entra.checkCookie), false)
+      continue
+    }
+    assert.equal(location.searchParams.get('checked'), '1')
+    const cookie = res.cookies.get(entra.checkCookie)
+    assert.equal(cookie.path, '/login')
+    assert.equal(cookie.httpOnly, true)
+    assert.equal(cookie.maxAge, 120)
+    assert.equal(cookie.value.includes(oid), false)
+    assert.deepEqual(await entra.readGroupCheck(config.getAuthConfig(), cookie.value), {
+      oid, administrator: groups.includes(administrators),
+    })
+    lastResult = cookie.value
+  }
+  Object.assign(process.env, { AUTH_MASTER_USER_ID: master, ENTRA_ACCOUNT_MAP: JSON.stringify({ [oid]: staff }),
+    COMPASS_DATABASE_SIGNING_JWK: sqlKey })
+  assert.equal(config.microsoftAvailable(config.getAuthConfig()), true)
+  assert.equal(await entra.readWorkspaceSession(config.getAuthConfig(), lastResult), null)
+  const pending = await flow(local, true)
+  process.env.AUTH_MODE = 'm365'
+  const stopped = await finish(pending.request())
+  assert.equal(new URL(stopped.headers.get('location')).searchParams.get('error'), 'sso_unavailable')
+  assert.equal(stopped.cookies.has(entra.sessionCookie), false)
+})
+
+test('no code exchange for invalid state, tampering, provider errors or cancellation', async t => {
+  const { finish } = setup()
+  const { request } = await flow()
+  let contacted = false
+  t.mock.method(globalThis, 'fetch', async () => { contacted = true })
+  for (const req of [request({ state: 'wrong', code: 'fixture' }), request(undefined, ''), request(undefined, 'compass-signin=fake'),
+    request({ error: 'access_denied', error_description: 'private-detail' }), request({ error: 'server_error' })]) {
+    const res = await finish(req)
+    assert.equal(new URL(res.headers.get('location')).pathname, '/login')
+    assert.equal(res.headers.get('location').includes('private-detail'), false)
+    assert.equal(res.cookies.has('compass-entra'), false)
+    assert.equal(res.cookies.get('compass-signin').value, '')
+  }
+  assert.equal(contacted, false)
+})
+
+test('callback establishes an encrypted session and an RLS credential for the mapped UUID', async t => {
+  const { finish, session } = setup()
+  const { page, query, request } = await flow()
+  const idToken = await identity(query.get('nonce'))
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, issuer.replace('/v2.0', '/oauth2/v2.0/token'))
+    assert.equal(options.body.get('redirect_uri'), origin + '/auth/callback')
+    assert.equal(createHash('sha256').update(options.body.get('code_verifier')).digest('base64url'), query.get('code_challenge'))
+    return Response.json({ id_token: idToken })
+  })
+  const res = await finish(request())
+  assert.equal(res.headers.get('location'), origin + page)
+  const cookie = res.cookies.get('compass-entra').value
+  const principal = await entra.readWorkspaceSession(config.getAuthConfig(), cookie)
+  assert.equal(principal.id, staff)
+  assert.equal(principal.role, 'editor')
+  assert.equal(await entra.readWorkspaceSession(config.getAuthConfig(), cookie + 'broken'), null)
+  const { payload } = await jose.jwtVerify(session.dbToken, db.publicKey)
+  assert.equal(payload.sub, staff)
+  assert.equal(payload.role, 'authenticated')
+  assert.ok(payload.exp - payload.iat <= 300)
+  assert.equal(payload.groups, undefined)
+  assert.equal(res.headers.get('set-cookie').includes(idToken), false)
+  process.env.ENTRA_GROUP_ADMINISTRATORS = makeId(9)
+  assert.equal(await entra.readWorkspaceSession(config.getAuthConfig(), cookie), null)
+})
+test('no session if the database rejects the signed identity', async t => {
+  const { finish } = setup({ dbError: { code: 'failed' } })
+  const { query, request } = await flow()
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ id_token: await identity(query.get('nonce')) }))
+  const res = await finish(request())
+  assert.equal(new URL(res.headers.get('location')).searchParams.get('error'), 'sso_database')
+  assert.equal(res.cookies.has('compass-entra'), false)
+})
+test('emergency password login is same-origin, independent of Microsoft and restricted to one UUID', async () => {
+  const valid = setup()
+  delete process.env.COMPASS_DATABASE_SIGNING_JWK
+  delete process.env.M365_SSO_CLIENT_SECRET
+  assert.equal((await valid.password()).status, 200)
+  assert.equal((await valid.password('https://other.example')).status, 403)
+  for (const opts of [{ id: staff }, { sub: staff }, { method: 'oauth' }]) {
+    const { auth, password } = setup(opts)
+    assert.equal((await password()).status, 403)
+    assert.equal(auth.signedOut, 'local')
+  }
+})
+test('production disallows preview and missing group configuration fails closed', async () => {
+  setup()
+  process.env.AUTH_MODE = 'm365-preview'
+  assert.throws(config.getAuthConfig, /Invalid AUTH_MODE/)
+  process.env.NODE_ENV = 'development'
+  process.env.ENTRA_GROUP_USERS = ''
+  process.env.ENTRA_GROUP_ADMINISTRATORS = ''
+  assert.equal((await config.getLoginOptions()).microsoft, false)
+})
+
+test('Microsoft pricing access follows the administrator group even when the password allowlist differs', async () => {
+  setup()
+  process.env.QUOTE_PRICE_ACCESS = JSON.stringify({ editors: [staff], restrictBuilder: true })
+  const { entraPermissions } = fixtures['./authPolicy']
+  const groups = config.getAuthConfig().groups
+  const account = { user: { id: staff }, direct: entraPermissions([users], groups) }
+  const { quoteAccount } = load('lib/priceAccess', {
+    './userSettingsServer': { getSettingsAccount: async () => account },
+    './priceList': { priceRole: () => 'editor' },
+  })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'none', canBuild: false })
+  account.direct = entraPermissions([administrators], groups)
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true })
+  account.direct = null
+  assert.equal((await quoteAccount()).role, 'editor')
+})
+
+test('the price API accepts an administrator alone and rejects ordinary staff writes', async () => {
+  setup()
+  const { entraPermissions } = fixtures['./authPolicy']
+  const groups = config.getAuthConfig().groups
+  const priceList = load('lib/priceList')
+  const prices = { cost: 5, sell: 10, term: 12, multiplier: 2, offer: null }
+  const item = { id: '000000000001', revision: 0, ...prices }
+  const writes = []
+  let membership = [users]
+  const access = load('lib/priceAccess', {
+    './userSettingsServer': { getSettingsAccount: async () => ({
+      user: { id: staff }, direct: entraPermissions(membership, groups),
+    }) },
+    './priceList': priceList,
+  })
+  const { GET, PATCH } = load('app/api/quotes/prices/route', {
+    '@/lib/priceAccess': access,
+    '@/lib/priceList': priceList,
+    '@/lib/quoteCatalogue': { readCatalogue: async () => ({ products: [item] }) },
+    '@/lib/priceChanges': { appendPrice: async change => writes.push(change) },
+    '@/lib/quoteActions': { quoteToday: () => '2026-12-17' },
+  })
+  const save = () => PATCH(new Request(origin + '/api/quotes/prices', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: item.id, revision: 0, check: true, prices: { ...prices, sell: 12 } }),
+  }))
+  assert.equal((await (await GET()).json()).role, 'none')
+  assert.equal((await save()).status, 403)
+  assert.equal(writes.length, 0)
+  membership = [administrators]
+  assert.equal((await (await GET()).json()).role, 'editor')
+  assert.equal((await save()).status, 200)
+  assert.equal(writes[0].prices.sell, 12)
+  assert.equal(writes[0].changed_by, staff)
+})
+
+test('the browser endpoint exposes only database credentials and display preferences for a verified user', async () => {
+  let account = null
+  const { GET } = load('app/auth/session/route', {
+    '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
+    '@/lib/userSettings': { readAccountTheme: () => 'dark' },
+  })
+  const request = new Request(origin + '/auth/session', { headers: { 'x-compass-session': '1' } })
+  assert.equal((await GET(request)).status, 401)
+  account = {
+    user: { id: staff, email: 'private@example.invalid' }, direct: { administrator: true },
+    database: { token: 'fixture-db-token', expires: 123 },
+  }
+  assert.equal((await GET(new Request(origin + '/auth/session'))).status, 401)
+  const response = await GET(request)
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  assert.deepEqual(await response.json(), { token: 'fixture-db-token', expires: 123, id: staff, theme: 'dark' })
+})
+
+test('logout requires a same-origin POST and removes both cookies', async () => {
+  setup()
+  const { POST } = load('app/auth/logout/route', {
+    '@/lib/supabaseServer': { createSupabaseServerClient: async () => ({ auth: { signOut: async () => {} } }) },
+  })
+  const logout = from => POST(new Request(origin + '/auth/logout', { method: 'POST', headers: { origin: from } }))
+  assert.equal((await logout('https://other.example')).status, 403)
+  const response = await logout(origin)
+  assert.equal(response.cookies.get('compass-entra').value, '')
+  assert.equal(response.cookies.get('compass-signin').value, '')
+})
+
+test('local SSO proves both identities once, encrypts and renews the grant, then disconnects it', async t => {
+  const { finish, session } = setup()
+  const local = 'http://localhost:3000'
+  const email = 'fixture@example.invalid'
+  Object.assign(process.env, {
+    AUTH_MODE: 'm365-preview', NODE_ENV: 'development', AUTH_APP_URL: local,
+    COMPASS_PREVIEW_USER_ID: staff, COMPASS_PREVIEW_LOGIN: email,
+    NEXT_PUBLIC_SUPABASE_URL: 'https://fixture.invalid', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'test-anon',
+  })
+  delete process.env.AUTH_MASTER_USER_ID
+  delete process.env.ENTRA_ACCOUNT_MAP
+  delete process.env.COMPASS_DATABASE_SIGNING_JWK
+  const cfg = config.getAuthConfig()
+  const files = new Map()
+  const disk = {
+    async mkdir() {}, async rmdir() {},
+    async readFile(name) { return files.get(name) },
+    async writeFile(name, value) { files.set(name, value) },
+    async rename(temp, name) { files.set(name, files.get(temp)); files.delete(temp) },
+    async unlink(name) { files.delete(name) },
+  }
+  let refreshes = 0
+  let signOut
+  let passwordChecks = 0
+  let lookupError = null
+  const verifiedUser = { id: staff, email, email_confirmed_at: 'confirmed', role: 'authenticated' }
+  let returnedUser = verifiedUser
+  const grant = (access_token, seconds) => ({ data: { session: {
+    user: verifiedUser,
+    access_token, refresh_token: 'private-refresh-token', expires_at: Math.floor(Date.now()/1000) + seconds,
+  } } })
+  const client = {
+    auth: {
+      async getUser(token) {
+        assert.equal(token, 'private-new-token')
+        return { data: { user: returnedUser }, error: lookupError }
+      },
+      async signInWithPassword(args) {
+        assert.equal(args.email, email)
+        passwordChecks++
+        return args.password === 'right' ? grant('private-access-token', 60) : { error: true }
+      },
+      async refreshSession({ refresh_token }) {
+        assert.equal(refresh_token, 'private-refresh-token')
+        refreshes++
+        return grant('private-new-token', 3600)
+      },
+      admin: { async signOut(token, scope) { signOut = { token, scope } } },
+    },
+    from: () => ({ select: () => ({ limit: async () => ({ error: null }) }) }),
+  }
+  const storage = load('lib/previewDatabase', {
+    'node:fs/promises': disk, '@supabase/supabase-js': { createClient: () => client },
+  })
+  for (const [name, fn] of Object.entries(storage)) t.mock.method(fixtures['./previewDatabase'], name, fn)
+  const connection = load('app/auth/connection/route', { '@/lib/supabaseServer': {} }).POST
+  const attempt = (cookie, password, from = local, disconnect = false) =>
+    connection(new NextRequest(local + '/auth/connection' + (disconnect ? '?disconnect=1' : ''), {
+      method: 'POST', headers: { host: 'localhost:3000', origin: from, cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ password, oid: makeId(9), next: '//example.invalid' }),
+    }))
+  let idToken
+  let forwarded
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(url).startsWith('https://login.microsoftonline.com/')) return Response.json({ id_token: idToken })
+    forwarded = { url: String(url), headers: init.headers }
+    return Response.json([{ id: 'test' }], { headers: { 'content-range': '0-0/1' } })
+  })
+  const login = async (extra = {}) => {
+    const { query, request } = await flow(local)
+    idToken = await identity(query.get('nonce'), { preferred_username: email, ...extra })
+    return finish(request())
+  }
+  const wrong = await login({ preferred_username: 'other@example.invalid' })
+  assert.equal(new URL(wrong.headers.get('location')).searchParams.get('error'), 'account_mismatch')
+  const first = await login()
+  assert.equal(new URL(first.headers.get('location')).searchParams.get('connect'), '1')
+  assert.equal(first.cookies.has(entra.sessionCookie), false)
+  const ticket = first.cookies.get(entra.linkCookie).value
+  const cookie = entra.linkCookie + '=' + ticket
+  assert.equal(await entra.readWorkspaceSession(cfg, ticket), null)
+  assert.equal((await attempt(cookie, 'right', 'https://other.invalid')).status, 403)
+  assert.equal((await attempt(cookie + 'wrong', 'right')).status, 403)
+  assert.equal((await attempt(cookie, 'wrong')).status, 401)
+  assert.equal(files.size, 0)
+  const connected = await attempt(cookie, 'right')
+  assert.deepEqual(await connected.json(), { next: '/quotes/prices?q=private' })
+  assert.equal(files.size, 1)
+  const saved = [...files.values()][0]
+  for (const value of ['private-access-token', 'private-refresh-token', 'right', oid, email]) {
+    assert.equal(saved.includes(value), false)
+    assert.equal(connected.headers.get('set-cookie').includes(value), false)
+  }
+  const ticket1 = connected.cookies.get(entra.sessionCookie).value
+  assert.equal((await entra.readWorkspaceSession(cfg, ticket1)).role, 'editor')
+  const other = await login({ oid: makeId(8) })
+  assert.equal(new URL(other.headers.get('location')).searchParams.get('error'), 'different_connection')
+  assert.equal(other.cookies.has(entra.sessionCookie), false)
+  assert.equal(other.cookies.has(entra.linkCookie), false)
+  assert.equal((await login({ groups: [] })).cookies.has(entra.sessionCookie), false)
+  const second = await login({ groups: [users] })
+  const ticket2 = second.cookies.get(entra.sessionCookie).value
+  const direct = await entra.readWorkspaceSession(cfg, ticket2)
+  assert.equal(direct.role, 'none')
+  assert.equal(refreshes, 1)
+  assert.equal(passwordChecks, 2)
+  assert.equal(session.dbToken, 'private-new-token')
+  assert.equal(session.lookups, 0, 'local login does not use admin.getUserById')
+  const settings = load('lib/userSettingsServer', {
+    'next/headers': { cookies: async () => ({ get: key => key === entra.sessionCookie ? { value: ticket2 } : undefined }) },
+    './compassDatabase': {
+      mappedUser: async () => assert.fail('Admin user lookup is unavailable in local SSO'),
+      createDatabaseClient: token => ({ token }),
+    },
+    './marketingImportHelpers': {}, './supabaseServer': {},
+  })
+  const account = await settings.getSettingsAccount()
+  assert.equal(account.user.id, staff)
+  assert.equal(account.supabase.token, 'private-new-token')
+  const sessionRoute = load('app/auth/session/route', {
+    '@/lib/userSettingsServer': settings, '@/lib/userSettings': { readAccountTheme: () => 'dark' },
+  }).GET
+  const result = await sessionRoute(new Request(local + '/auth/session', { headers: { 'x-compass-session': '1' } }))
+  assert.deepEqual(await result.json(), { id: staff, local: true, expires: direct.expires, theme: 'dark' })
+  const userCookie = entra.sessionCookie + '=' + ticket2
+  const route = load('app/auth/data/route').GET
+  const api = (name, from = local) => route(new NextRequest(local + '/auth/data?select=id', {
+    headers: { host: 'localhost:3000', origin: from, cookie: userCookie, 'x-compass-data': '1',
+      'x-compass-resource': name, authorization: 'forged' },
+  }))
+  assert.equal((await api('auth/v1/user')).status, 401)
+  assert.equal((await api('companies', 'https://other.invalid')).status, 401)
+  const data = await api('companies')
+  assert.equal(forwarded.url, 'https://fixture.invalid/rest/v1/companies?select=id')
+  assert.equal(forwarded.headers.get('authorization'), 'Bearer private-new-token')
+  assert.equal(data.headers.get('content-range'), '0-0/1')
+  assert.equal(data.headers.has('authorization'), false)
+  for (const changes of [{ id: master }, { email: 'another@example.invalid' }, { email_confirmed_at: null },
+    { banned_until: '2099-01-01' }, { role: 'anon' }, { is_anonymous: true }, { factors: [{ status: 'verified' }] }]) {
+    returnedUser = { ...verifiedUser, ...changes }
+    assert.equal(await settings.getSettingsAccount(), null)
+    assert.equal((await api('companies')).status, 401)
+    assert.equal((await login()).cookies.has(entra.sessionCookie), false)
+  }
+  returnedUser = verifiedUser
+  lookupError = { status: 401 }
+  assert.equal(await settings.getSettingsAccount(), null)
+  assert.equal((await api('companies')).status, 401)
+  assert.equal((await login()).cookies.has(entra.sessionCookie), false)
+  lookupError = null
+  assert.equal(session.lookups, 0)
+  assert.equal((await attempt(userCookie, '', local, true)).status, 303)
+  assert.deepEqual(signOut, { token: 'private-new-token', scope: 'local' })
+  assert.equal(files.size, 0)
+  assert.equal(await entra.readWorkspaceSession(cfg, ticket1), null)
+  assert.equal(await entra.readWorkspaceSession(cfg, ticket2), null)
+})
+
+test('the browser SDK sends local table and RPC reads through Compass without a database key', async t => {
+  const previous = globalThis.window
+  globalThis.window = { location: { pathname: '/quotes' } }
+  t.after(() => {
+    if (previous) globalThis.window = previous
+    else delete globalThis.window
+  })
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fixture.invalid'
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon'
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    if (input === '/auth/session') return Response.json({ local: true, expires: Date.now() / 1000 + 600, id: staff })
+    calls.push({ input: String(input), headers: new Headers(options.headers) })
+    return Response.json([{ id: 1 }])
+  })
+  const browser = load('lib/supabaseClient')
+  const rows = await browser.supabase.from('companies').select('id').limit(1)
+  assert.equal(rows.error, null)
+  await browser.supabase.rpc('record_offer_claim', { test: true })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].headers.get('x-compass-resource'), 'companies')
+  assert.equal(calls[1].headers.get('x-compass-resource'), 'rpc/record_offer_claim')
+  for (const { input, headers } of calls) {
+    assert.equal(input.split('?')[0], '/auth/data')
+    assert.equal(headers.has('authorization'), false)
+    assert.equal(headers.has('apikey'), false)
+    assert.equal(headers.get('x-compass-data'), '1')
+  }
+})

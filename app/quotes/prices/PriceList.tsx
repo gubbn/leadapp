@@ -1,0 +1,131 @@
+'use client'
+
+import Link from 'next/link'
+import { useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronRight, Search, ShieldCheck } from 'lucide-react'
+import { money, stale } from '@/lib/quoteBuilder'
+import { type PriceItem } from '@/lib/priceList'
+import { field, type Sources } from '../builder/Assist'
+import ProductEditor from './ProductEditor'
+
+function display(value: number | null) { return value === null ? '—' : money(value) }
+const problems = (p: PriceItem) => p.sell === null || Boolean(p.review)
+const belowCost = (p: PriceItem) => p.cost !== null && p.sell !== null && p.sell >= 0 && p.sell < p.cost
+const ukDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' })
+
+function CheckStatus({ product: p, today }: { product: PriceItem; today: string }) {
+  const due = stale(p.checked, today)
+  const tone = problems(p) || belowCost(p) ? 'bg-red-50 text-red-700' : due ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'
+  const text = p.sell === null ? 'Missing price' : p.review ? 'Review' : belowCost(p) ? 'Below cost' : due ? 'Check due' : 'Checked'
+  return <div className="grid justify-items-start gap-1">
+    <span className={'rounded-md px-2 py-0.5 text-xs font-bold ' + tone}>{text}</span>
+    <span className="text-xs text-stone-500">{p.checked ? ukDate.format(new Date(p.checked)) : 'No check date'}</span>
+  </div>
+}
+
+const columns = { name: 'Product', term: 'Billing', cost: 'Unit cost', multiplier: 'Uplift', sell: 'Unit sell', offer: '36-month offer', checked: 'Price check' }
+type Sort = keyof typeof columns
+
+export default function PriceList({ initial, editable, today, sources }: {
+  initial: PriceItem[]; editable: boolean; today: string; sources: Sources
+}) {
+  const [products, setProducts] = useState(initial)
+  const [search, setSearch] = useState('')
+  const [billing, setBilling] = useState('')
+  const [filter, setFilter] = useState('All products')
+  const [sort, setSort] = useState<Sort>('name')
+  const [ascending, setAscending] = useState(true)
+  const [selected, setSelected] = useState<PriceItem | null>(null)
+  const [notice, setNotice] = useState('')
+  const groups = [
+    { name: 'All products', test: () => true },
+    { name: 'Check due', test: (p: PriceItem) => stale(p.checked, today) },
+    { name: 'Needs review', test: problems },
+    { name: 'Missing cost', test: (p: PriceItem) => p.cost === null },
+    { name: 'Below cost', test: belowCost },
+  ]
+  const words = search.toLowerCase().trim().split(/\s+/)
+  const rows = products.filter(groups.find(g => g.name === filter)!.test)
+    .filter(p => (!billing || p.term === Number(billing)) && words.every(word =>
+      (p.name + ' ' + p.bundle + ' ' + p.source).toLowerCase().includes(word)))
+    .sort((a, b) => {
+      const x = a[sort], y = b[sort]
+      const result = x === y ? 0 : x === null ? -1 : y === null ? 1 : typeof x === 'string' ? x.localeCompare(String(y), 'en-GB') : x - Number(y)
+      return (ascending ? result : -result) || a.name.localeCompare(b.name)
+    })
+
+  return <div className="mx-auto max-w-[90rem] px-4 py-7 sm:px-7">
+    <Link href="/quotes/builder" className="inline-flex items-center gap-1.5 text-sm font-bold text-stone-600"><ArrowLeft size={15} /> Quote builder</Link>
+    <div className="mb-6 mt-3 flex flex-wrap items-center justify-between gap-3">
+      <div><h1 className="text-4xl font-black tracking-tight">Price list</h1>
+        <p className="mt-2 text-sm text-stone-600">GBP per unit, excluding VAT. Prices are due for review after 90 days.</p></div>
+      <span className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold">
+        <ShieldCheck size={16} /> {editable ? 'Editor' : 'View only'}</span>
+    </div>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3">
+      {groups.map(g => <button key={g.name} onClick={() => setFilter(g.name)} aria-pressed={filter === g.name}
+        className={'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-left text-sm font-bold transition ' +
+          (g.name === filter ? 'border-[#1c211f] bg-[#1c211f] text-white' : 'border-stone-200 bg-white hover:border-red-400')}>
+        {g.name}<span className="text-xl font-black tabular-nums">{products.filter(g.test).length}</span>
+      </button>)}
+    </div>
+    {notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">{notice}</p>}
+    <section className="mt-5 rounded-2xl border border-stone-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center gap-3 p-4 sm:px-5">
+        <div className="relative w-full sm:max-w-md sm:flex-1">
+          <Search size={17} className="absolute left-3 top-3 text-stone-500" />
+          <input aria-label="Search price list" type="search" className={field + ' pl-10!'} value={search}
+            placeholder="Search products, bundles or source rows" onChange={e => setSearch(e.target.value)} />
+        </div>
+        <select aria-label="Filter billing" className={field + ' w-auto!'} value={billing} onChange={e => setBilling(e.target.value)}>
+          <option value="">All billing terms</option><option value="1">One-off</option>
+          {[12, 24, 36].map(t => <option value={t} key={t}>{t} months</option>)}
+        </select>
+        <span className="ml-auto text-xs font-semibold text-stone-500">{rows.length} of {products.length} products</span>
+      </div>
+      <div className="overflow-x-auto rounded-b-2xl">
+        <table className="w-full text-left text-sm tabular-nums">
+          <thead className="border-y border-stone-200 bg-stone-50 text-xs text-stone-600"><tr>
+            {(Object.keys(columns) as Sort[]).map(key => {
+              const SortIcon = key !== sort ? ArrowUpDown : ascending ? ArrowUp : ArrowDown
+              return <th key={key} className={'px-3 py-3 first:pl-5 ' + (key === 'name' || key === 'sell' || key === 'checked' ? '' : 'hidden lg:table-cell')}
+                aria-sort={key === sort ? ascending ? 'ascending' : 'descending' : 'none'}>
+                <button className="flex items-center gap-1 whitespace-nowrap font-bold" onClick={() => {
+                  setAscending(key === sort ? !ascending : true); setSort(key)
+                }}>{columns[key]}<SortIcon size={12} /></button>
+              </th>
+            })}
+            <th className="hidden sm:table-cell"><span className="sr-only">Details</span></th>
+          </tr></thead>
+          <tbody>{rows.map(p => <tr key={p.id} onClick={() => { setNotice(''); setSelected(p) }}
+            className="cursor-pointer border-b border-stone-100 last:border-0 hover:bg-stone-50 focus-within:bg-stone-50">
+            <td className="max-w-sm py-3 pr-2 pl-3 sm:pl-5">
+              <button className="text-left text-sm font-bold wrap-anywhere hover:text-red-700">{p.name}</button>
+              <div className="mt-0.5 text-xs text-stone-500">
+                <span className="lg:hidden">{p.term === 1 ? 'Once' : p.term + ' mo'} · {display(p.cost)} cost · </span>
+                Row {p.source}{p.paxId && ' · Pax8'}{!p.agent && ' · Manual only'}
+              </div>
+            </td>
+            <td className="hidden px-3 lg:table-cell">{p.term === 1 ? 'One-off' : p.term + ' mo'}</td>
+            <td className="hidden px-3 lg:table-cell">{display(p.cost)}</td>
+            <td className="hidden px-3 lg:table-cell">{p.multiplier === null ? '—' : p.multiplier + '×'}</td>
+            <td className="px-2 font-bold sm:px-3">{display(p.sell)}</td>
+            <td className="hidden px-3 lg:table-cell">{display(p.offer)}</td>
+            <td className="min-w-24 px-2 py-3 sm:px-3"><CheckStatus product={p} today={today} /></td>
+            <td className="hidden pr-4 sm:table-cell"><ChevronRight size={17} className="text-stone-500" /></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      {!rows.length && <div className="space-y-2 p-10 text-center text-sm text-stone-600">
+        <p>No products match your filters.</p>
+        <button className="font-bold text-red-700" onClick={() => { setSearch(''); setBilling(''); setFilter('All products') }}>Clear filters</button>
+      </div>}
+    </section>
+    {selected && <ProductEditor product={selected} editable={editable} sources={sources}
+      close={() => setSelected(null)} saved={updated => {
+        setProducts(current => current.map(item => item.id === updated.id ? updated : item))
+        setNotice(updated.name + (updated.checked ? ' saved and checked.' : ' saved. Price check pending.'))
+        setSelected(null)
+      }} />}
+  </div>
+}

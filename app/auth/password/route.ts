@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getAuthConfig, getAuthOrigin } from '@/lib/authConfig'
-import { canAccessWorkspace } from '@/lib/authPolicy'
+import { canUseEmergencyLogin } from '@/lib/authPolicy'
+import { linkCookie, sessionCookie } from '@/lib/entra'
 import { createSupabaseServerClient } from '@/lib/supabaseServer'
 
 export async function POST(request: Request) {
@@ -24,12 +25,15 @@ export async function POST(request: Request) {
     }
     if (config.ssoEnabled) {
       const claims = await supabase.auth.getClaims()
-      if (claims.error || !claims.data || data.user.id !== config.masterUserId || !canAccessWorkspace(claims.data.claims, config.masterUserId)) {
+      if (claims.error || claims.data?.claims.sub !== data.user.id || data.user.id !== config.masterUserId || !canUseEmergencyLogin(claims.data.claims, config.masterUserId)) {
         await supabase.auth.signOut({ scope: 'local' })
         return NextResponse.json({ error: 'Password sign-in is reserved for the master account. Please use Microsoft 365.' }, { status: 403 })
       }
     }
-    return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
+    const response = NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
+    response.cookies.delete(sessionCookie)
+    response.cookies.delete(linkCookie)
+    return response
   } catch {
     return NextResponse.json({ error: 'Sign-in is temporarily unavailable. Please try again.' }, { status: 503 })
   }

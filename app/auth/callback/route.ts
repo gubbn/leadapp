@@ -1,34 +1,82 @@
-import { NextResponse } from 'next/server'
-import { getAuthConfig, getAuthOrigin } from '@/lib/authConfig'
-import { canAccessWorkspace, safeNextPath } from '@/lib/authPolicy'
+import { type NextRequest, NextResponse } from 'next/server'
+import { getAuthConfig, getAuthOrigin, groupCheckAvailable, localConnection, microsoftAvailable } from '@/lib/authConfig'
+import { accountIdFor } from '@/lib/authPolicy'
+import { beginConnection, checkCookie, checkLifetime, cookieOptions, createGroupCheck, createWorkspaceSession, exchangeCode, flowLifetime, linkCookie, sessionCookie, stateCookie, verifyFlow } from '@/lib/entra'
+import { localAccount, localBinding } from '@/lib/previewDatabase'
+import { createDatabaseClient, databaseToken, mappedUser } from '@/lib/compassDatabase'
 import { createSupabaseServerClient } from '@/lib/supabaseServer'
 
-export async function GET(request: Request) {
-  const url = new URL(request.url)
-  const origin = getAuthOrigin(request)
-  const next = safeNextPath(url.searchParams.get('next'))
-  const failure = new URL('/login', origin)
-  failure.searchParams.set('next', next)
-  failure.searchParams.set('error', 'sso_failed')
+export async function GET(request: NextRequest) {
+  const params = request.nextUrl.searchParams
   const config = getAuthConfig()
-  const code = url.searchParams.get('code')
-  if (!config.ssoEnabled || !code || url.searchParams.has('error')) return NextResponse.redirect(failure)
+  const origin = getAuthOrigin(request)
+  let next = '/'
+  function finish(error?: string, checkResult?: string, ticket?: string) {
+    const destination = new URL(error || checkResult || ticket ? '/login' : next, origin)
+    if (error || checkResult || ticket) {
+      destination.searchParams.set('next', next)
+      if (error) destination.searchParams.set('error', error)
+      if (checkResult) destination.searchParams.set('checked', '1')
+      if (ticket) destination.searchParams.set('connect', '1')
+    }
+    const response = NextResponse.redirect(destination)
+    response.headers.set('Cache-Control', 'no-store')
+    response.headers.set('Referrer-Policy', 'no-referrer')
+    response.cookies.set(stateCookie, '', cookieOptions(origin, 0))
+    if (ticket) response.cookies.set(linkCookie, ticket, cookieOptions(origin, flowLifetime))
+    if (checkResult) response.cookies.set(checkCookie, checkResult, { ...cookieOptions(origin, checkLifetime), path: '/login' })
+    return response
+  }
+
+  const cookie = request.cookies.get(stateCookie)?.value
+  if (!cookie) return finish('sso_failed')
+  const flow = await verifyFlow(config, origin, cookie, params.get('state')).catch(() => null)
+  if (!flow) return finish('sso_failed')
+  const local = localConnection(config)
+  if ((flow.checkOnly || local) ? !groupCheckAvailable(config, request.headers.get('host')) : !microsoftAvailable(config)) {
+    return finish('sso_unavailable')
+  }
+  next = flow.next
+  const code = params.get('code')
+  if (params.has('error') || !code) return finish(params.get('error') === 'server_error' ? 'sso_provider' : 'sso_failed')
 
   try {
-    const supabase = await createSupabaseServerClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) {
-      const { data, error: claimsError } = await supabase.auth.getClaims()
-      if (!claimsError && data && canAccessWorkspace(data.claims, config.masterUserId)) {
-        const response = NextResponse.redirect(new URL(next, origin))
-        response.headers.set('Cache-Control', 'no-store')
-        return response
+    const result = await exchangeCode(config, flow, code)
+    if ('error' in result) return finish(flow.checkOnly || local ? result.error : 'access_denied')
+    const { identity } = result
+    if (flow.checkOnly) return finish(undefined, await createGroupCheck(config, identity))
+    const id = local ? config.localUserId : accountIdFor(identity.oid, process.env.ENTRA_ACCOUNT_MAP, config.masterUserId)
+    let binding: string | undefined
+    let credentials
+    if (local) {
+      const linked = await localBinding(config, identity.oid)
+      if (linked === 'different') return finish('different_connection')
+      if (linked) credentials = (await localAccount(config, identity.oid, linked))?.database
+      if (!linked || !credentials) {
+        // An address alone never grants access. Require fresh proof of both accounts.
+        if (!result.matchesLocalLogin) return finish('account_mismatch')
+        return finish(undefined, undefined, await beginConnection(config, identity, next))
       }
-      await supabase.auth.signOut({ scope: 'local' })
-      failure.searchParams.set('error', 'access_denied')
+      binding = linked
+    } else if (!id || !await mappedUser(id)) {
+      return finish('access_denied')
     }
+    const principal = { ...identity, id, binding }
+
+    // Confirm this project's Data API accepts our RLS token before setting a session.
+    const { token } = credentials ?? await databaseToken(principal.id, principal.expires)
+    const { error } = await createDatabaseClient(token).from('companies').select('id').limit(0)
+    if (error) return finish('sso_database')
+    const session = await createWorkspaceSession(config, principal)
+    if (request.cookies.getAll().some(c => c.name.startsWith('sb-') && c.name.includes('-auth-token'))) {
+      const previous = await createSupabaseServerClient()
+      await previous.auth.signOut({ scope: 'local' })
+    }
+    const response = finish()
+    response.cookies.set(sessionCookie, session, cookieOptions(origin, principal.expires - Math.floor(Date.now() / 1000)))
+    return response
   } catch {
-    // Do not send provider errors or tokens back to the login page.
+    // Never relay codes, tokens or provider diagnostics to the browser.
+    return finish('sso_provider')
   }
-  return NextResponse.redirect(failure)
 }

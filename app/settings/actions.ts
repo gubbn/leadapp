@@ -14,7 +14,11 @@ export async function saveAppearance(accountId: string, theme: unknown): Promise
   const account = await getSettingsAccount()
   if (!account || account.user.id !== accountId) return { message: 'Your session changed. Refresh Settings and try again.' }
 
-  const { error } = await account.supabase.auth.updateUser({ data: { [ACCOUNT_THEME_KEY]: theme } })
+  const admin = account.direct ? createSupabaseAdminClient() : null
+  if (account.direct && !admin) return { message: 'Settings are temporarily unavailable.' }
+  const { error } = admin
+    ? await admin.auth.admin.updateUserById(account.user.id, { user_metadata: { [ACCOUNT_THEME_KEY]: theme } })
+    : await account.supabase.auth.updateUser({ data: { [ACCOUNT_THEME_KEY]: theme } })
   if (error) return { message: 'Your appearance could not be saved.' }
   return { ok: true, message: 'Appearance saved.' }
 }

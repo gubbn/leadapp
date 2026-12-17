@@ -1,22 +1,38 @@
 import 'server-only'
 
 import type { User } from '@supabase/supabase-js'
+import { cookies } from 'next/headers'
 import { getAuthConfig } from './authConfig'
-import { canAccessWorkspace } from './authPolicy'
+import { canUseEmergencyLogin } from './authPolicy'
+import { readWorkspaceSession, sessionCookie } from './entra'
+import { localAccount } from './previewDatabase'
+import { createDatabaseClient, databaseToken, mappedUser } from './compassDatabase'
 import { isValidEmail } from './marketingImportHelpers'
 import { createSupabaseServerClient } from './supabaseServer'
 
 export async function getSettingsAccount() {
+  const config = getAuthConfig()
+  const direct = await readWorkspaceSession(config, (await cookies()).get(sessionCookie)?.value)
+  if (direct?.local) {
+    const account = await localAccount(config, direct.local.oid, direct.local.binding)
+    if (!account || account.user.id !== direct.id) return null
+    return { ...account, supabase: createDatabaseClient(account.database.token), direct }
+  }
+  if (direct) {
+    const user = await mappedUser(direct.id)
+    if (!user) return null
+    const database = await databaseToken(direct.id, direct.expires)
+    return { user, supabase: createDatabaseClient(database.token), direct, database }
+  }
   const supabase = await createSupabaseServerClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user || user.is_anonymous) return null
 
-  const config = getAuthConfig()
   if (config.ssoEnabled) {
     const { data: claims, error: claimsError } = await supabase.auth.getClaims()
-    if (claimsError || claims?.claims.sub !== user.id || !canAccessWorkspace(claims.claims, config.masterUserId)) return null
+    if (claimsError || claims?.claims.sub !== user.id || !canUseEmergencyLogin(claims.claims, config.masterUserId)) return null
   }
-  return { user, supabase }
+  return { user, supabase, direct: null, database: null }
 }
 
 export function verifiedDigestEmail(user: User) {

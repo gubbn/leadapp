@@ -31,6 +31,13 @@ export default async function SettingsPage() {
       <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
         <h1 className="text-4xl font-black tracking-tight text-stone-950">Settings</h1>
         <p className="mt-2 break-words text-sm text-stone-600">Signed in as <span className="font-semibold text-stone-800">{user.email ?? 'your Compass account'}</span></p>
+        {account.direct?.local ? (
+          <form action="/auth/connection?disconnect=1" method="post" className="mt-5 rounded-xl border border-stone-200 bg-white p-5 text-sm text-stone-700">
+            <h2 className="font-bold text-stone-950">Microsoft 365 on this computer</h2>
+            <p className="mt-1">Logging out keeps your connection. Disconnecting signs you out and removes the saved database session from this server.</p>
+            <button className="mt-3 font-bold text-red-700 underline underline-offset-4" type="submit">Disconnect local SSO and sign out</button>
+          </form>
+        ) : null}
         <SettingsForm
           key={user.id} accountId={user.id} theme={theme} times={times} verifiedEmail={verifiedEmail}
           settingsReady={settingsReady} mailReady={mailReady} scheduleReady={mailReady && Boolean(process.env.CRON_SECRET?.trim())}

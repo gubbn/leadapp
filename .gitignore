@@ -34,6 +34,13 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+# Local, commercially sensitive pricing data
+/private/quote-catalogue.json
+/private/price-access.json
+/private/price-changes/
+/private/entra-preview/
+/outputs/
+
 # vercel
 .vercel
 

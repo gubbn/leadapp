@@ -176,6 +176,31 @@ html[data-theme="dark"] .text-rose-800 { color: #ffb3cc; }
 html[data-theme="dark"] .bg-violet-100 { background-color: #382d49; }
 html[data-theme="dark"] .text-violet-700 { color: #d7bfff; }
 
+@media print {
+  html:has(.quote-preview) {
+    color-scheme: light;
+    --background: white;
+    --surface: white;
+    --foreground: #101312;
+    --color-stone-200: #deded7;
+    --color-stone-300: #c7c7bd;
+  }
+
+  body:has(.quote-preview) {
+    background: white;
+    display: block;
+  }
+
+  .quote-preview article {
+    padding: 0;
+    color: #101312;
+  }
+
+  .quote-preview .text-red-700 {
+    color: #b92f1b !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

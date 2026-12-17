@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import test from 'node:test'
+import { calculate, customerCopy, newLine, stale, recommendations, agentCatalogue, proposalFrom } from '../lib/quoteBuilder.ts'
+import { comparePrices, gatewayRates, paxRates } from '../lib/quoteSuppliers.ts'
+import { mergePrices, priceError, priceRole, pricesOf, sellingCatalogue } from '../lib/priceList.ts'
+
+const make = (values = {}) => ({ ...newLine(), name: 'Test', pricing: 'fixed', ...values })
+const draft = (...lines) => ({ reference: 'Q-001', date: '2026-12-16', vat: 20, message: '', lines })
+// Public fixtures use synthetic numbers. The optional import test reads private values at runtime.
+const demo = draft(make({ term: 12, quantity: 3, cost: 11.43, sell: 19 }), make({ cost: 0, sell: 150 }))
+
+test('dashboard E32:E34 and G32 reconcile, including monthly and one-off profit', () => {
+  const value = calculate(demo)
+  assert.deepEqual(value.errors, [])
+  assert.deepEqual(value.first, { net: 20700, tax: 4140, gross: 24840, profit: 17271 })
+  assert.equal(value.monthly.profit, 2271)
+  assert.equal(value.year.net, 83400)
+  assert.equal(value.threeYears.net, 220200)
+})
+
+test('hardware uses fixed overrides, installation and freight with ex-VAT profit', () => {
+  const value = calculate(draft(make({ cost: 350, sell: 425 }), make({ cost: 0, sell: 65 }), make({ cost: 14.83, sell: 30 })))
+  assert.deepEqual(value.once, { net: 52000, tax: 10400, gross: 62400, profit: 15517 })
+  assert.equal(value.year.net, value.once.net)
+})
+
+test('multiplier and sub-penny prices round at line level, including signed half pennies', () => {
+  const value = calculate(draft(make({ pricing: 'uplift', cost: 12.75, multiplier: 1.16, quantity: 8 }), make({ sell: -1.005 })))
+  assert.equal(value.rows[0].net, 11832)
+  assert.equal(value.rows[1].net, -101)
+  assert.equal(calculate(draft(make({ sell: 81.175 }))).first.net, 8118)
+  assert.equal(calculate({ ...demo, vat: 0 }).first.tax, 0)
+})
+
+test('blocks incomplete prices, wrong quantities and invalid period discounts but permits free items', () => {
+  for (const line of [make(), make({ sell: 1, quantity: 0 }), make({ sell: 1, quantity: 1.5 }), make({ sell: -15 }), make({ sell: false })]) {
+    const d = draft(line)
+    assert.equal(customerCopy(d, calculate(d)), null)
+  }
+  assert.equal(calculate(draft(make({ sell: 0 }))).errors.length, 0)
+  assert.equal(calculate(draft(make({ sell: 10 }))).first.profit, null)
+  assert.ok(calculate({ ...demo, vat: null }).errors.length)
+})
+
+test('a waived onboarding charge requires a 36-month recurring item', () => {
+  const free = make({ pricing: 'offer', offer: 0, sell: 400 })
+  assert.ok(calculate(draft(free)).errors.length)
+  const value = calculate(draft(free, make({ term: 36, offer: 68, pricing: 'offer', quantity: 2 })))
+  assert.deepEqual(value.errors, [])
+  assert.equal(value.threeYears.net, 489600)
+})
+
+test('customer copy excludes all internal fields and unselected private catalogue data', () => {
+  const d = draft(make({ sell: 50, cost: 21.49, supplier: 'Do not share', sku: 'secret', note: 'Visible note' }))
+  const text = JSON.stringify(customerCopy(d, calculate(d)))
+  assert.doesNotMatch(text, /21\.49|profit|cost|supplier|Do not share|secret|multiplier|key|checked|sku/i)
+  assert.match(text, /Visible note/)
+})
+
+const products = [{ id: 'a', name: 'A', term: 12, sell: 20, cost: 15, agent: true, recommend: 'B' },
+  { id: 'b', name: 'B', term: 12, sell: 15, cost: 13, agent: false, recommend: '' }]
+
+test('suggestions only select eligible catalogue items and cannot supply prices or invoke actions', () => {
+  assert.deepEqual(agentCatalogue(products), [{ id: 'a', name: 'A', term: 12 }])
+  const item = { productId: 'a', quantity: 4 }
+  const propose = (...items) => proposalFrom({ items, unmatched: [] }, products)
+  assert.deepEqual(propose({ ...item, sell: 0, issue: true }).items, [item])
+  for (const productId of ['b', 'x']) assert.throws(() => propose({ ...item, productId }))
+  assert.throws(() => propose(item, item))
+  for (const quantity of [-1, 0, 1.5, '1', 100001]) assert.throws(() => propose({ ...item, quantity }))
+})
+
+test('recommendations drop selected products and checks expire after 90 days', () => {
+  assert.equal(recommendations([newLine(products[0])], products)[0].name, 'B')
+  assert.deepEqual(recommendations(products.map(p => newLine(p)), products), [])
+  assert.equal(stale('2026-01-01', '2026-04-01'), false)
+  assert.equal(stale('2026-01-01', '2026-04-02'), true)
+  assert.equal(stale(null, '2026-04-01'), true)
+})
+
+const query = { sku: 'TEST', quantity: 5, term: 12 }
+const plan = { productId: 'abc', productName: 'Test', billingTerm: 'Monthly', commitmentTermInMonths: 12, type: 'Volume',
+  rates: [{ partnerBuyRate: 20, endQuantityRange: 4, chargeType: 'Per Unit' },
+    { partnerBuyRate: 19, startQuantityRange: 5, endQuantityRange: null, chargeType: 'Per Unit' }] }
+test('Pax8 filters usage products, billing, commitment, unsupported rates and quantities', () => {
+  const rates = paxRates([plan, ...[{ type: 'Tiered' }, { billingTerm: 'Annual' }, { commitmentTermInMonths: 36 },
+    { currency: 'USD' }, { productId: 'different' }, { rates: [{ partnerBuyRate: 9, chargeType: 'Flat Rate' }] }]
+    .map(p => ({ ...plan, ...p }))], 'abc', query)
+  assert.deepEqual(rates.map(r => r.cost), [19])
+})
+test('gateway requires a like-for-like price in GBP before VAT', () => {
+  const rate = { ...query, unitCost: 10, currency: 'GBP', vatIncluded: false }
+  assert.equal(gatewayRates(rate, 'Example', query)[0].cost, 10)
+  for (const mismatch of [{ quantity: 4 }, { term: 1 }, { sku: 'OTHER' }, { currency: 'USD' }, { unitCost: -1 }, { vatIncluded: true }]) {
+    assert.deepEqual(gatewayRates({ ...rate, ...mismatch }, 'Example', query), [])
+  }
+})
+test('mocked API comparison isolates supplier failures and never returns credentials', async t => {
+  const original = { ...process.env }
+  Object.assign(process.env, { PAX8_CLIENT_ID: 'test', PAX8_CLIENT_SECRET: 'private-token', PAX8_CURRENCY: 'GBP',
+    QUOTE_SUPPLIERS_JSON: JSON.stringify([{ name: 'Other', url: 'https://example.invalid', token: 'private-token' }]) })
+  t.after(() => {
+    for (const key of ['PAX8_CLIENT_ID','PAX8_CLIENT_SECRET','PAX8_CURRENCY','QUOTE_SUPPLIERS_JSON']) {
+      if (key in original) process.env[key] = original[key]
+      else delete process.env[key]
+    }
+  })
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/v1/token')) return Response.json({ access_token: 'private-token', expires_in: 86400 })
+    if (url.endsWith('/abc/pricing') && init.headers.Authorization === 'Bearer private-token') return Response.json({ content: [plan] })
+    throw Error('private-token')
+  })
+  const results = await comparePrices(query, 'abc')
+  assert.equal(results[0].rates[0].cost, 19)
+  assert.ok(results[1].warning)
+  assert.doesNotMatch(JSON.stringify(results), /private-token/)
+})
+
+const file = 'private/quote-catalogue.json'
+test('price access is opt-in, uses confirmed accounts and ignores profile metadata', () => {
+  const user = { id: '33333333-0000-0000-0000-000000000000', email: 'Name@Example.invalid', user_metadata: { role: 'editor' } }
+  const access = { editors: ['name@example.invalid'], viewers: ['read@example.invalid'] }
+  const confirmed = { ...user, email_confirmed_at: '2026-12-17T10:00:00Z' }
+  assert.equal(priceRole(user, access), 'none')
+  assert.equal(priceRole(confirmed, null), 'none')
+  assert.equal(priceRole(confirmed, { editors: ['*'] }), 'none')
+  assert.equal(priceRole(confirmed, access), 'editor')
+  assert.equal(priceRole({ ...confirmed, is_anonymous: true }, access), 'none')
+  assert.equal(priceRole({ ...confirmed, banned_until: '2099-01-01' }, access), 'none')
+  assert.equal(priceRole({ ...confirmed, email: 'read@example.invalid' }, access), 'viewer')
+  assert.equal(priceRole(confirmed, { viewers: [user.id] }), 'viewer')
+})
+
+test('only supported billing and finite six-decimal prices can be saved', () => {
+  const valid = { cost: null, sell: 1.000001, multiplier: 1.25, offer: 0, term: 36 }
+  assert.equal(priceError(valid, false), '')
+  assert.equal(priceError({ ...valid, sell: -5 }, true), '')
+  for (const fields of [{ cost: -3 }, { sell: -1 }, { sell: null }, { sell: '20' }, { offer: false },
+    { term: 0 }, { multiplier: Infinity }, { cost: 1.0000001 }]) {
+    assert.ok(priceError({ ...valid, ...fields }, false))
+  }
+})
+
+test('a revision changes new lines while keeping the imported item, eligibility and saved lines intact', () => {
+  const base = { rates: { vat: 20, device: 35, day: 350, multiplier: 1.15 }, products }
+  const saved = newLine(products[0])
+  const edited = mergePrices(base, [{ product_id: 'a', revision: 1, checked: '2026-12-17', changed_at: 'now',
+    prices: { sell: 29, cost: 12, multiplier: 2, term: 36, offer: 0, name: 'Unexpected', agent: false } }])
+  const product = edited.products[0]
+  assert.equal(product.name, 'A')
+  assert.equal(product.agent, true)
+  assert.equal(product.revision, 1)
+  assert.equal(product.checked, '2026-12-17')
+  assert.equal(pricesOf(product).offer, 0)
+  assert.equal(newLine(product).sell, 29)
+  assert.equal(products[0].sell, 20)
+  assert.equal(saved.sell, 20)
+})
+
+test('sales-only responses remove private rows, supplier costs, uplift, bundle and internal notes', () => {
+  const projected = sellingCatalogue({ rates: { multiplier: 1.25 }, products: [
+    { ...products[0], bundle: 'internal text', paxId: 'supplier-id', multiplier: 7.34, cost: 12.3456, recommend: 'confidential' },
+    { ...products[1], name: 'private customer' },
+  ] })
+  assert.deepEqual(projected.products.map(p => p.name), ['A'])
+  assert.doesNotMatch(JSON.stringify(projected), /internal text|supplier-id|7\.34|1\.25|12\.3456|private customer|confidential/)
+  assert.equal(newLine(projected.products[0]).cost, null)
+})
+
+test('source workbook spot checks on the imported catalogue', { skip: !existsSync(file) }, () => {
+  const { products, rates } = JSON.parse(readFileSync(file, 'utf8'))
+  const row = n => products.find(p => p.source === n)
+  assert.equal(products.length, 127)
+  assert.equal(products.filter(p => p.paxId).length, 23)
+  assert.ok(['device', 'day', 'multiplier', 'vat'].every(key => Number.isFinite(rates[key]) && rates[key] > 0))
+  assert.equal(row(85).sell, null)
+  assert.equal(row(113).sell, null)
+  assert.ok(row(18).offer === Number((row(18).cost * rates.multiplier).toFixed(6)))
+  assert.equal(row(59).offer, 0)
+  assert.equal(row(105).agent, false)
+  const first = calculate(draft(newLine(row(105), 3), newLine(row(61)))).first
+  const pennies = (n, column, count) => Math.round(row(n)[column] * count * 100)
+  assert.ok(first.net === pennies(105, 'sell', 3) + pennies(61, 'sell', 1))
+  assert.ok(first.profit === first.net - pennies(105, 'cost', 3) - pennies(61, 'cost', 1))
+})

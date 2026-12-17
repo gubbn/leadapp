@@ -1,35 +1,26 @@
 import { NextResponse } from 'next/server'
-import { getAuthConfig, getAuthOrigin } from '@/lib/authConfig'
+import { getAuthConfig, getAuthOrigin, groupCheckAvailable, localConnection, microsoftAvailable } from '@/lib/authConfig'
 import { safeNextPath } from '@/lib/authPolicy'
-import { createSupabaseServerClient } from '@/lib/supabaseServer'
+import { beginSignIn, checkCookie, cookieOptions, flowLifetime, linkCookie, stateCookie } from '@/lib/entra'
 
 export async function GET(request: Request) {
-  const url = new URL(request.url)
   const origin = getAuthOrigin(request)
-  const next = safeNextPath(url.searchParams.get('next'))
+  const params = new URL(request.url).searchParams
+  const next = safeNextPath(params.get('next'))
+  const checkOnly = params.get('check') === '1'
   const config = getAuthConfig()
-  const failure = new URL('/login', origin)
-  failure.searchParams.set('next', next)
-  failure.searchParams.set('error', 'sso_unavailable')
-  if (!config.ssoEnabled || !config.tenantId || !config.masterUserId) {
+  if ((checkOnly || localConnection(config)) ? !groupCheckAvailable(config, request.headers.get('host')) : !microsoftAvailable(config)) {
+    const failure = new URL('/login', origin)
+    failure.searchParams.set('error', 'sso_unavailable')
+    failure.searchParams.set('next', next)
     return NextResponse.redirect(failure)
   }
-  try {
-    const callback = new URL('/auth/callback', origin)
-    callback.searchParams.set('next', next)
-    const supabase = await createSupabaseServerClient()
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'azure',
-      options: {
-        scopes: 'email',
-        redirectTo: callback.toString(),
-        skipBrowserRedirect: true,
-        queryParams: { prompt: 'select_account' },
-      },
-    })
-    if (!error && data.url) return NextResponse.redirect(data.url)
-  } catch {
-    // Keep the independent master login reachable when Microsoft sign-in fails.
-  }
-  return NextResponse.redirect(failure)
+  const { url, cookie } = await beginSignIn(config, origin, next, checkOnly)
+  const response = NextResponse.redirect(url)
+  if (config.preview) response.cookies.set(checkCookie, '', { ...cookieOptions(origin, 0), path: '/login' })
+  if (config.preview) response.cookies.set(linkCookie, '', cookieOptions(origin, 0))
+  response.cookies.set(stateCookie, cookie, cookieOptions(origin, flowLifetime))
+  response.headers.set('Cache-Control', 'no-store')
+  response.headers.set('Referrer-Policy', 'no-referrer')
+  return response
 }

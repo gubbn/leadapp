@@ -5,53 +5,51 @@ import Module from 'node:module'
 import test from 'node:test'
 import ts from 'typescript'
 
-// Load the production policy without Next's server runtime or a real login.
 const filename = fileURLToPath(new URL('../lib/authPolicy.ts', import.meta.url))
 const policyModule = new Module(filename)
 policyModule._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText, filename)
-const { safeNextPath, canAccessWorkspace } = policyModule.exports
-const master = '00000000-0000-0000-0000-000000000001'
-const staff = '00000000-0000-0000-0000-000000000002'
-const claims = (sub, kind, methods) => ({ sub, growth_desk_access: kind, amr: methods.map(method => ({ method })) })
+const { safeNextPath, canUseEmergencyLogin, entraPermissions, accountIdFor } = policyModule.exports
+const makeId = n => '00000000-0000-0000-0000-00000000000' + n
+const master = makeId(1)
+const staff = makeId(2)
+const oid = makeId(3)
+const groups = { users: makeId(4), administrators: makeId(5) }
+const claims = (sub, methods) => ({ sub, amr: methods.map(method => ({ method })) })
 
-test('preserves an internal destination and query string', () => {
+test('preserves an internal destination and rejects external redirects and auth loops', () => {
   assert.equal(safeNextPath('/quotes?status=issued#register'), '/quotes?status=issued#register')
+  for (const value of ['https://example.org', '//example.org', '/\\example.org', '/foo\nbar', 'quotes', '/foo/..//example.org',
+    '/login?next=/quotes', '/auth/callback', '/quotes/../login', null]) assert.equal(safeNextPath(value), '/')
 })
-test('rejects external, protocol-relative and backslash redirects', () => {
-  for (const value of ['https://example.org', '//example.org', '/\\example.org', '/foo\nbar', 'quotes', null]) {
-    assert.equal(safeNextPath(value), '/')
+test('only the designated password account can use emergency access', () => {
+  assert.equal(canUseEmergencyLogin(claims(master, ['password', 'totp']), master), true)
+  assert.equal(canUseEmergencyLogin(claims(staff, ['password']), master), false)
+  for (const methods of [['oauth'], ['oauth', 'password'], ['recovery'], ['otp'], []]) {
+    assert.equal(canUseEmergencyLogin(claims(master, methods), master), false)
   }
+  assert.equal(canUseEmergencyLogin({ ...claims(master, ['password']), is_anonymous: true }, master), false)
+  assert.equal(canUseEmergencyLogin(claims(master, ['password']), ''), false)
 })
-test('avoids redirect loops after path normalisation', () => {
-  for (const value of ['/login?next=/quotes', '/auth/callback', '/quotes/../login']) assert.equal(safeNextPath(value), '/')
+test('only base members and administrators enter Compass', () => {
+  for (const ids of [undefined, [], ['Compass-Users'], ['Compass-Administrators'], [oid]]) {
+    assert.equal(entraPermissions(ids, groups), null)
+  }
+  assert.equal(entraPermissions([groups.users], groups).role, 'none')
+  assert.equal(entraPermissions([groups.administrators], groups).role, 'editor')
+  assert.equal(entraPermissions([groups.administrators], groups).administrator, true)
 })
-test('allows the configured master with a verified password claim', () => {
-  assert.equal(canAccessWorkspace(claims(master, 'master', ['password']), master), true)
+test('administrators retain price editing in both groups and unrelated groups grant no pricing access', () => {
+  assert.equal(entraPermissions([groups.users, groups.administrators], groups).role, 'editor')
+  assert.deepEqual(entraPermissions([groups.users, makeId(6), makeId(7)], groups), {
+    role: 'none', administrator: false, groups: [groups.users],
+  })
+  assert.equal(entraPermissions([groups.users], { ...groups, administrators: groups.users }), null)
 })
-test('rejects another user claiming master access', () => {
-  assert.equal(canAccessWorkspace(claims(staff, 'master', ['password']), master), false)
-})
-test('requires Microsoft staff to have an OAuth session and signed workspace claim', () => {
-  assert.equal(canAccessWorkspace(claims(staff, 'm365', ['oauth']), master), true)
-  assert.equal(canAccessWorkspace(claims(staff, undefined, ['oauth']), master), false)
-  assert.equal(canAccessWorkspace(claims(staff, 'm365', ['password']), master), false)
-})
-test('does not let Microsoft OAuth substitute for master password access', () => {
-  assert.equal(canAccessWorkspace(claims(master, 'master', ['oauth']), master), false)
-  assert.equal(canAccessWorkspace(claims(master, 'm365', ['oauth']), master), false)
-})
-test('fails closed when master configuration or authentication methods are missing', () => {
-  assert.equal(canAccessWorkspace(claims(staff, 'm365', ['oauth']), ''), false)
-  assert.equal(canAccessWorkspace({ sub: master, growth_desk_access: 'master' }, master), false)
-})
-test('keeps staff and master sessions valid after adding an MFA method', () => {
-  assert.equal(canAccessWorkspace(claims(staff, 'm365', ['oauth', 'totp']), master), true)
-  assert.equal(canAccessWorkspace(claims(master, 'master', ['password', 'totp']), master), true)
-})
-test('rejects mixed password/OAuth sessions and recovery-only sessions', () => {
-  assert.equal(canAccessWorkspace(claims(staff, 'm365', ['password', 'oauth']), master), false)
-  assert.equal(canAccessWorkspace(claims(master, 'master', ['password', 'oauth']), master), false)
-  assert.equal(canAccessWorkspace(claims(master, 'master', ['recovery']), master), false)
+test('identity links preserve the existing UUID without email fallback, collisions or master access', () => {
+  assert.equal(accountIdFor(oid, JSON.stringify({ [oid]: staff }), master), staff)
+  for (const value of [undefined, '{', '{}', JSON.stringify({ [oid]: master }), JSON.stringify({ [oid]: staff, [makeId(9)]: staff })]) {
+    assert.equal(accountIdFor(oid, value, master), '')
+  }
 })

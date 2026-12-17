@@ -3,6 +3,13 @@ node_modules
 .git
 .gitignore
 .env*
+private/quote-catalogue.json
+private/price-access.json
+private/price-changes
+private/entra-preview
+outputs
+*.xlsm
+*.xlsx
 npm-debug.log*
 *.tsbuildinfo
 Dockerfile*

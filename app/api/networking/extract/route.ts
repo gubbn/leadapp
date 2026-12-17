@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import 'pdf-parse/worker'
 import { PDFParse } from 'pdf-parse'
-import { createSupabaseServerClient } from '@/lib/supabaseServer'
+import { getSettingsAccount } from '@/lib/userSettingsServer'
 
 export const runtime = 'nodejs'
 
@@ -21,10 +21,7 @@ export async function POST(request: Request) {
 }
 
 async function extractAttendees(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-
-  if (authError || !user) {
+  if (!await getSettingsAccount()) {
     return NextResponse.json({ error: 'Sign in to import an attendee list.' }, { status: 401 })
   }
 

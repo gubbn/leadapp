@@ -1,187 +1,216 @@
-# Microsoft 365 sign-in and emergency master account
+# Direct Microsoft 365 sign-in
 
-The app supports Microsoft Entra sign-in through Supabase's Azure OAuth provider.
-`AUTH_MODE=m365` makes Microsoft sign-in the staff login and reserves password
-access for one Supabase user UUID. Leave `AUTH_MODE` unset until setup and tests
-are complete; existing password login continues to work during preparation.
+Staff sign in to the Compass Web app directly with Microsoft Entra ID. The
+server exchanges the code with Microsoft and verifies the signature, issuer,
+tenant, audience, nonce and lifetime of the ID token. An encrypted HTTP-only
+cookie carries the Compass session. The browser never receives a Microsoft
+token or a service key. The staff login path does not use Supabase OAuth.
 
-## 1. Prepare the master account first
+The Supabase database still enforces row-level security with each existing
+user UUID. In production Compass signs a database token for the authenticated role that
+lasts at most five minutes. The separate emergency password flow uses
+Supabase Email for exactly one existing user in enforcement mode.
 
-Create one confirmed email/password user in Supabase Authentication → Users,
-or designate an existing user. Store its strong, unique password in your team's
-password vault. Do not use this account for Microsoft login or link an Azure
-identity to it. Record its Supabase **User UID**, not its email, as
-`AUTH_MASTER_USER_ID`. The UUID prevents an email change from transferring
-master access to a different user. The account has the same full workspace
-access as staff; this app currently has no separate administrative role.
+## 1. Configure the existing Compass registration
 
-Test the account's password before proceeding. It is independent of Microsoft,
-but still requires the application and Supabase Auth to be available.
-
-## 2. Configure Entra and Supabase
-
-Create a separate Entra app registration for Compass sign-in, with accounts
-in **this organisational directory only**. The existing mail-sending app and its
-application Mail.Send permission are separate from interactive sign-in.
-
-In Entra, add the Web redirect URI:
+Open [Entra](https://entra.microsoft.com/) → App registrations → Compass.
+Confirm the single-tenant registration and add these **Web** redirect URIs
+under Authentication. Register both for local and live access.
 
 ```text
-https://<supabase-project-ref>.supabase.co/auth/v1/callback
-```
-
-Configure the optional `email` and `xms_edov` ID-token claims as described in
-[Supabase's Microsoft setup guide](https://supabase.com/docs/guides/auth/social-login/auth-azure).
-In the Entra Enterprise Application, set **Assignment required = Yes** and
-assign only the staff/users/groups who should access Compass. Tenant
-membership by itself should not grant CRM access.
-
-Enable the Azure provider in Supabase Authentication → Sign In / Providers.
-Enter the sign-in app's client ID and client secret **value**, and set the Azure
-Tenant URL to `https://login.microsoftonline.com/<your-tenant-id>`.
-Do not use `/common`, `/organizations`, or `/consumers`.
-Disable other OAuth providers, anonymous login, and manual identity linking.
-Keep the Email provider enabled for the master account. Enable OAuth user
-creation if assigned staff need their accounts created on first sign-in; the
-token hook below denies ordinary email/password signup access.
-
-In Supabase URL Configuration, set the production Site URL and allow exactly:
-
-```text
-https://<live-app-domain>/auth/callback
 http://localhost:3000/auth/callback
+https://compass.fixingit.tech/auth/callback
 ```
 
-Do not use broad production wildcard redirect URLs. Register secret expiry with
-your normal operational reminder process and rotate before it expires.
+Use localhost consistently in development. The app uses the authorization
+code flow with PKCE and requests only openid, profile and email. Do not enable
+implicit grants. The app shares its registration with mail delivery. Protect
+the existing mail credential and permissions. A new sign-in secret can be
+rotated independently but has the same application's permissions.
 
-## 3. Enforce the rule at Supabase, not only in the UI
+If Microsoft shows [AADSTS50011](https://learn.microsoft.com/en-us/troubleshoot/entra/entra-id/app-integration/error-code-aadsts50011-redirect-uri-mismatch),
+match the application ID on the error page to the registration's Application
+(client) ID. Go to **Authentication → Web → Add URI**. If Web is missing,
+use **Add a platform → Web**. Add the exact callback for the environment
+being tested, keep existing URIs and save. The Supabase redirect allowlist
+does not configure this registration. Wait three to five minutes, then start
+a new check from Compass. Never share a sign-in URL returned by Microsoft.
 
-Existing database policies permit authenticated users to access shared CRM data.
-The app proxy alone cannot prevent someone from using the Supabase API directly.
-Install a **Custom Access Token hook** before switching to SSO. This hook is
-available on Free and Pro; the dedicated Password Verification hook requires
-Teams or Enterprise. See [Supabase Auth Hooks](https://supabase.com/docs/guides/auth/auth-hooks).
+## 2. Security groups
 
-Run the following in the Supabase SQL editor, replacing the placeholder with
-the master user's actual UUID. This installs an invoker function, grants access
-only to Supabase Auth, and issues the signed claim checked by the application.
-It relies on the tenant-scoped Azure provider and disabled alternate providers
-from step 2. Never use `user_metadata` to grant workspace access.
+| Entra security group | Server variable | Permission |
+| --- | --- | --- |
+| Compass-Users | ENTRA_GROUP_USERS | Workspace and standard quotes. No access to the internal price list. |
+| Compass-Administrators | ENTRA_GROUP_ADMINISTRATORS | Workspace, quotes, supplier comparisons and full price-list access, including viewing, editing and checking prices. |
 
-```sql
-create or replace function public.growth_desk_access_token_hook(event jsonb)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
-declare
-  master_id constant uuid := '<MASTER_USER_UUID>'::uuid;
-  signing_in_user_id uuid := (event->>'user_id')::uuid;
-  claims jsonb := event->'claims';
-  auth_method text := event->>'authentication_method';
-  has_password boolean;
-  has_oauth boolean;
-  has_azure_identity boolean;
-  access_kind text;
-begin
-  select exists (
-    select 1 from jsonb_array_elements(coalesce(claims->'amr', '[]'::jsonb)) as a
-    where a->>'method' = 'password'
-  ) into has_password;
-  select exists (
-    select 1 from jsonb_array_elements(coalesce(claims->'amr', '[]'::jsonb)) as a
-    where a->>'method' = 'oauth'
-  ) into has_oauth;
+Assign each staff member to Compass-Users or Compass-Administrators.
+Administrators automatically have both pricing permissions, even when
+they belong to both groups. Each group needs a distinct Object ID.
+The price allowlist applies only to password accounts, including the
+emergency account if explicitly listed.
 
-  if signing_in_user_id = master_id
-     and auth_method in ('password', 'token_refresh', 'totp')
-     and has_password and not has_oauth then
-    access_kind := 'master';
-  elsif signing_in_user_id <> master_id
-     and auth_method in ('oauth', 'token_refresh', 'totp')
-     and has_oauth and not has_password then
-    select exists (
-      select 1 from auth.identities i
-      where i.user_id = signing_in_user_id and i.provider = 'azure'
-    ) into has_azure_identity;
-    if has_azure_identity then access_kind := 'm365'; end if;
-  end if;
+Create security groups in Entra or use [the group setup script](../scripts/new-compass-groups.ps1)
+with Microsoft.Graph.Authentication in PowerShell. It uses a temporary
+delegated Graph session and requires Group.ReadWrite.All. Without `-Create`
+it prints the plan. With `-Create` it creates only missing groups with no
+members, records the returned Object IDs in `.env.development.local`, then
+disconnects. It stops on unverified name collisions. Assign members separately.
 
-  if access_kind is null or coalesce((claims->>'is_anonymous')::boolean, false) then
-    return jsonb_build_object('error', jsonb_build_object(
-      'http_code', 403,
-      'message', 'Use Microsoft 365. Password access is reserved for the master account.'
-    ));
-  end if;
-
-  return jsonb_build_object('claims',
-    jsonb_set(claims, '{growth_desk_access}', to_jsonb(access_kind), true)
-  );
-end;
-$$;
-
-grant usage on schema public to supabase_auth_admin;
-grant execute on function public.growth_desk_access_token_hook(jsonb)
-  to supabase_auth_admin;
-revoke execute on function public.growth_desk_access_token_hook(jsonb)
-  from public, anon, authenticated;
+```powershell
+./scripts/new-compass-groups.ps1 -TenantId <directory-guid> -Create
 ```
 
-Select this function in Supabase Authentication → Hooks → Custom Access Token.
-If another custom token hook is already active, merge this rule into that hook
-instead of replacing its existing claims/logic.
+In Enterprise applications → Compass → Users and groups, assign the groups
+and add approved staff as direct members. Check licensing for group assignment.
+In App registrations → Compass → Token configuration → Add groups claim,
+select **Groups assigned to the application** with **Group ID** on ID
+tokens. If group assignment is unavailable, assign individual users and
+configure Security groups with Group IDs. Missing or overflow group claims
+deny access. See [Microsoft group claim setup](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-fed-group-claims).
+Set Assignment required to Yes for the staff application after testing.
+Changes to the shared registration must account for the mail workload too.
 
-The master must be provisioned through the administrative dashboard, not an
-invite/magic-link login. Password resets for it are an administrator operation;
-the hook rejects recovery and invite sessions. Do not enable this hook until
-the master account already has a known, tested password.
+### Test the two groups locally
 
-Revoke pre-existing user sessions as part of the agreed cutover and allow
-previously issued access tokens to expire before considering the policy fully
-enforced. Hook changes affect newly issued tokens, not existing ones.
+In development preview, open [Compass on localhost](http://localhost:3000/login)
+and select **Check Microsoft 365 access**. Choose the intended staff account.
+Compass verifies the Microsoft token and checks the groups before displaying
+the effective pricing permission and your Entra user Object ID. If neither
+group is present, check the ID token configuration and direct membership.
 
-## 4. Enable the app
+This check works before staff accounts, the emergency UUID or the database
+signing key are ready. It requires both group IDs, the tenant, the application
+credential and the session encryption secret. It grants no access to Compass,
+creates no account link and makes no database queries. An encrypted cookie
+limited to the login page holds the result for up to two minutes. Use the
+verified Object ID to prepare the account link in the next step.
 
-Set these server-side variables in local `.env.local` and the live hosting
-environment (not `NEXT_PUBLIC_*`):
+### Connect one existing account for local SSO
 
-```env
-AUTH_MODE=m365
-AUTH_MASTER_USER_ID=<master-supabase-user-uuid>
-M365_SSO_TENANT_ID=<entra-directory-tenant-uuid>
-AUTH_APP_URL=https://<live-app-domain>
+This optional development flow needs no directory lookup, global signing
+key change or manual copying of a staff Object ID. Use the existing tenant,
+app, session secret and both groups. In `.env.development.local` set
+`AUTH_MODE=m365-preview`, `AUTH_APP_URL=http://localhost:3000`,
+`COMPASS_PREVIEW_USER_ID` to the approved existing Compass user UUID and
+`COMPASS_PREVIEW_LOGIN` to that account’s confirmed email. Leave
+`ENTRA_ACCOUNT_MAP` unset. Exclude the emergency account. Restart the
+existing Docker container.
+
+1. Choose **Sign in with Microsoft 365** at [Compass](http://localhost:3000/login).
+   Use the matching work account, then confirm its existing Compass password
+   once on localhost. Compass checks the signed Microsoft identity and group,
+   requires a matching login name for enrolment and verifies the password
+   against the approved database user UUID. It saves no password.
+2. The encrypted connection in `private/entra-preview/connection.jwe` binds
+   that Entra Object ID to the user's database session for up to 30 days.
+   Protect this file and the server secret. Do not copy either to Git, a
+   container image or another server. Local data requests go through Compass
+   with the user's database permissions. Both database tokens stay server-side.
+   Compass verifies the saved session with Supabase Auth and checks that the
+   user ID and confirmed email still match the configured account. Local SSO
+   does not need a Supabase admin key. Production account lookups and
+   separate administrative features still use the server's admin client.
+3. Log out and sign in with Microsoft again. Group membership is checked on
+   every Microsoft sign-in. A different Object ID cannot take over the link.
+   Confirm **Microsoft 365 on this computer** appears in Settings and the
+   price list is available only with the administrator group. If Compass
+   reports a different connected account, choose the original Microsoft
+   identity. Disconnect from Settings before changing that connection.
+4. **Settings → Disconnect local SSO and sign out** removes the connection
+   and attempts to revoke just its database session. Ordinary logout keeps
+   the connection. Revocation or expiry can require password confirmation
+   again. Only confirmed accounts without a second Supabase authentication
+   factor can use this local setup. Microsoft MFA is handled by Entra.
+
+Password sign-in remains available for development. Production ignores the
+local configuration and requires the account map, emergency user and
+database signing key described below.
+
+## 3. Server-only configuration
+
+Use the private `.env.development.local` for local testing and the hosting
+provider's protected environment settings for deployment. Keep user mappings,
+application credentials and private keys off Git and out of client bundles.
+
+```dotenv
+AUTH_MODE=m365-preview
+AUTH_APP_URL=http://localhost:3000
+M365_SSO_TENANT_ID=<directory-uuid>
+M365_SSO_CLIENT_ID=<application-uuid>
+M365_SSO_CLIENT_SECRET=<secret-value>
+COMPASS_SESSION_SECRET=<independent-strong-random-secret-at-least-32-characters>
+COMPASS_DATABASE_SIGNING_JWK='<private-ES256-JWK-as-one-JSON-object>'
+AUTH_MASTER_USER_ID=<tested-emergency-Supabase-uuid>
+ENTRA_GROUP_USERS=<object-id>
+ENTRA_GROUP_ADMINISTRATORS=<object-id>
+ENTRA_ACCOUNT_MAP='{"<staff-entra-object-id>":"<existing-compass-user-uuid>"}'
 ```
 
-`M365_SSO_TENANT_ID` is a configuration readiness check in the app. Tenant
-restriction is enforced by the Azure Tenant URL in Supabase and the single-tenant
-registration in Entra; merely setting this variable does not configure Azure.
-Client secrets belong in Supabase's provider settings, not source control.
-`AUTH_APP_URL` supplies the canonical browser origin for callbacks and the
-password form's same-origin check. Locally, use `http://localhost:3000`; Docker
-development also recognises localhost directly. This avoids redirects to the
-container's internal `0.0.0.0` hostname.
+When reusing the existing server-side Microsoft credential has been approved,
+set `M365_SSO_USE_SHARED_CREDENTIAL=true` in place of `M365_SSO_CLIENT_SECRET`.
+Compass then requires both the mail tenant and application IDs to match.
+The credential stays on the server and is sent only to Microsoft.
 
-Redeploy the live app and recreate local Docker when changing environment
-variables: `docker compose up -d --force-recreate`.
+Each entry in ENTRA_ACCOUNT_MAP binds one immutable Entra user Object ID
+to the matching Supabase Authentication → Users UUID. Add entries for all
+approved staff. For new staff, provision a corresponding identity record
+without sending an invitation or enabling public signup. Existing quote
+ownership, settings and audit rows rely on those UUIDs. The server checks
+the mapped record remains active. A mapping alone grants no access. Email
+addresses, profile metadata and group display names never establish a link.
+The emergency UUID must not appear in the map.
 
-## 5. Verify before retiring existing login
+Keep the existing Supabase URL, anon or publishable key and server-only
+service key configured. The server uses its admin client for a single
+mapped account lookup and for existing administrative operations. All
+ordinary staff queries carry the mapped user's authenticated role.
 
-In separate private browser sessions, check:
+## 4. Establish database trust
 
-1. An assigned staff Microsoft account signs in, opens Companies/Quotes, and
-   returns to the original page after a login redirect.
-2. An unassigned user and a Microsoft account outside the tenant cannot sign in.
-3. The master logs in through **Master account sign-in** with its password.
-4. A staff account's existing password is denied both from the app and directly
-   by Supabase Auth. Confirm the token hook is enabled.
-5. Microsoft sign-in failure/cancellation shows a useful error and still lets
-   the master password form open. Verify that form does not contact Microsoft.
-6. Both staff and master sessions continue working after token refresh.
-7. Supabase advisors report no exposed hook execution permissions or unintended
-   grants. Keep a recovery Supabase administrator session available at cutover.
+Generate an ES256 signing key using Supabase CLI's `gen signing-key` command
+and keep the private JSON object in a secrets manager. Use the same key
+and kid in COMPASS_DATABASE_SIGNING_JWK and the Supabase
+[JWT signing key import](https://supabase.com/docs/guides/auth/signing-keys).
+This is a highly privileged key. Never share it in chat, commit it, expose
+it as NEXT_PUBLIC or paste it into the Azure provider settings.
 
-The app never adds extra privileges via a browser-supplied email or metadata.
-After configuration, only the configured UUID can use the password path.
+Coordinate any import and rotation with other applications using this
+project. Test on an isolated project first. Check the public key matches
+and that existing application credentials remain valid before rotating or
+revoking any previous key. Do not revoke a key during initial setup.
+
+## 5. Test and cut over
+
+1. Use preview only in development. It retains existing password access.
+   Restart the existing container after changing its server settings. Avoid
+   recreating a container without a complete environment file.
+2. Run `docker exec leads-docker-app-1 node scripts/check-m365.mjs`.
+   The check verifies configuration, database key publication and the
+   Microsoft redirect without logging secrets. Run `npm run test:auth` too.
+3. In separate browser sessions, verify that an administrator can view and
+   edit the price list, that an ordinary user cannot open it and that users
+   outside both groups cannot enter Compass. Verify a user cannot
+   open someone else's drafts, then test logout and the emergency password.
+4. For live use set AUTH_APP_URL to https://compass.fixingit.tech and
+   AUTH_MODE to m365. Deploy all instances together. Keep an authenticated
+   Supabase administrator available to roll back the change.
+5. Protect the Data API from independent Supabase logins. Review the
+   [emergency-only token hook](compass-emergency.sql), substitute the same
+   tested emergency UUID, and install it in Supabase Authentication → Hooks
+   → Custom Access Token. Merge with any existing hook. This affects every
+   deployment sharing the project. Disable the old Azure provider and other
+   sign-in methods except Email. Keep signups and manual linking closed.
+   Revoke old staff sessions at cutover and allow outstanding tokens to expire.
+6. Confirm ordinary passwords are rejected by both Compass and Supabase.
+   Check that the emergency account works with Microsoft unavailable. It
+   relies on Supabase Email and is excluded from Entra sign-in.
+
+Microsoft group membership is checked on each login. Sessions expire at
+the earlier of one hour or Microsoft token expiry. Remove the staff link
+from all server deployments for urgent revocation. Previously issued
+database tokens may still work for up to five minutes. Group configuration
+and mapping changes require deployment or server reload.
+
+For rollback, restore the previous app deployment, environment and token
+hook together. Keep the emergency account available. Retire old redirect
+addresses and keys only once verification is complete.

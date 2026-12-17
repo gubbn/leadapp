@@ -1,8 +1,8 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { supabase } from '@/lib/supabaseClient'
-import { isThemePreference, readAccountTheme, type ThemePreference } from '@/lib/userSettings'
+import { browserSession, supabase } from '@/lib/supabaseClient'
+import { isThemePreference, type ThemePreference } from '@/lib/userSettings'
 
 type AccountTheme = { userId: string; theme: ThemePreference }
 const ThemeContext = createContext<(userId: string, theme: ThemePreference) => void>(() => {})
@@ -17,21 +17,14 @@ export default function WorkspaceTheme({ children }: { children: ReactNode }) {
   const theme = preference?.userId === userId ? preference?.theme ?? 'light' : 'light'
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event !== 'INITIAL_SESSION' && event !== 'SIGNED_IN' && event !== 'SIGNED_OUT' && event !== 'USER_UPDATED') return
-      const user = session?.user
-      setUserId(user?.id ?? null)
-      if (!user) {
-        setPreference(null)
-        return
-      }
-      const savedTheme = readAccountTheme(user.user_metadata)
-      setPreference((current) => {
-        if (current?.userId === user.id && event !== 'USER_UPDATED') return current
-        return savedTheme ? { userId: user.id, theme: savedTheme } : null
-      })
-    })
-    return () => subscription.unsubscribe()
+    if (window.location.pathname === '/login') return
+    let cancelled = false
+    void browserSession().then(session => {
+      if (cancelled || !session) return
+      setUserId(session.id)
+      if (session.theme) setPreference({ userId: session.id, theme: session.theme })
+    }).catch(() => {})
+    return () => { cancelled = true }
   }, [])
 
   useEffect(() => {

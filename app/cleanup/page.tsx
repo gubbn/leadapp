@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import AppHeader from '@/app/components/AppHeader'
-import { supabase } from '@/lib/supabaseClient'
+import { browserSession, supabase } from '@/lib/supabaseClient'
 
 type CleanupFilter =
   | 'all'
@@ -656,9 +656,7 @@ export default function CleanupPage() {
       return
     }
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+    const user = await browserSession()
 
     const { data, error } = await supabase
       .from('lead_import_rows')

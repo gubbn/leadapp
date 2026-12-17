@@ -1,5 +1,9 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+See the [Compass quote builder guide](docs/quote-builder.md) for price book import,
+[restricted price list access](docs/quote-builder.md#restricted-price-list),
+private drafts, AI suggestions and supplier comparisons.
+
 ## Run with Docker Desktop (development)
 
 Make sure Docker Desktop is running, then open a terminal in this project folder
@@ -51,9 +55,10 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## Microsoft 365 campaign automation
 
-For staff Microsoft 365 sign-in with one independent emergency password account,
-follow [the SSO setup guide](docs/m365-sso.md). Keep `AUTH_MODE` unset until the
-master account, tenant-scoped provider, and Supabase token hook have been tested.
+For direct Microsoft Entra sign-in, group-based pricing permissions and one
+emergency password account, follow [the SSO setup guide](docs/m365-sso.md).
+Test with `AUTH_MODE=m365-preview` in development before enabling enforcement
+with `AUTH_MODE=m365`. Supabase remains the database and enforces row policies.
 
 Campaign automation uses Microsoft Graph to send mail from a Microsoft 365
 mailbox. Add these values to `.env.local` before sending test mail:

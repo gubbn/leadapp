@@ -1,21 +1,20 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
-import { supabase } from '@/lib/supabaseClient'
 
 export default function LogoutButton() {
-  const router = useRouter()
   const [isSigningOut, setIsSigningOut] = useState(false)
 
   async function handleLogout() {
     setIsSigningOut(true)
 
-    await supabase.auth.signOut()
-
-    router.push('/login')
-    router.refresh()
+    try {
+      const response = await fetch('/auth/logout', { method: 'POST' })
+      if (response.ok) window.location.replace('/login')
+    } finally {
+      setIsSigningOut(false)
+    }
   }
 
   return (

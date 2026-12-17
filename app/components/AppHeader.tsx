@@ -83,6 +83,7 @@ const menus: MenuGroup[] = [
       { href: '/#tasks', label: 'Tasks', description: 'Today’s next actions', icon: ListChecks },
       { href: '/sales/workflows', label: 'Sales workflows', description: 'Proposals, checks and renewals', icon: Activity },
       { href: '/quotes', label: 'Quotes', description: 'Values and follow-up chases', icon: ReceiptText },
+      { href: '/quotes/builder', label: 'Quote builder', description: 'Price products and prepare a proposal', icon: Sparkles },
     ],
   },
   {
@@ -130,6 +131,25 @@ export default function AppHeader() {
   const [openMenu, setOpenMenu] = useState<string | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [openMobileMenu, setOpenMobileMenu] = useState<string | null>(null)
+  const [pricing, setPricing] = useState<{ role: string; canBuild: boolean } | null>(null)
+  const revenueOpen = openMenu === 'Revenue' || (mobileOpen && openMobileMenu === 'Revenue')
+  useEffect(() => {
+    if (!revenueOpen) return
+    const controller = new AbortController()
+    void fetch('/api/quotes/prices', { cache: 'no-store', signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(access => { if (!controller.signal.aborted) setPricing(access) })
+      .catch(() => { if (!controller.signal.aborted) setPricing(null) })
+    return () => controller.abort()
+  }, [revenueOpen])
+  const availableMenus = menus.map(menu => {
+    if (menu.label !== 'Revenue') return menu
+    const items = menu.items.filter(item => item.href !== '/quotes/builder' || pricing?.canBuild !== false)
+    if (pricing?.role === 'editor' || pricing?.role === 'viewer') {
+      items.push({ href: '/quotes/prices', label: 'Price list', description: 'Check prices, terms and margins', icon: Tag })
+    }
+    return { ...menu, items }
+  })
   const headerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -182,7 +202,7 @@ export default function AppHeader() {
             <CircleGauge size={16} strokeWidth={2.2} />
             Today
           </Link>
-          {menus.map((menu) => (
+          {availableMenus.map((menu) => (
             <DesktopMenu
               key={menu.label}
               menu={menu}
@@ -224,7 +244,7 @@ export default function AppHeader() {
               <CircleGauge size={18} />
               <span>Today</span>
             </Link>
-            {menus.map((menu) => (
+            {availableMenus.map((menu) => (
               <MobileMenu
                 key={menu.label}
                 menu={menu}

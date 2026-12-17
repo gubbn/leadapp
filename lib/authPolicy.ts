@@ -1,24 +1,50 @@
+import type { AuthConfig } from './authConfig'
+
 export function safeNextPath(value: string | null | undefined) {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u0020\u007f]/.test(value)) return '/'
+  if (!value || value.length > 1200 || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u0020\u007f]/.test(value)) return '/'
   const path = new URL(value, 'https://compass.invalid')
-  if (path.pathname === '/login' || path.pathname.startsWith('/auth/')) return '/'
+  if (path.pathname.startsWith('//') || /^\/(?:login|auth)(?:\/|$)/i.test(path.pathname)) return '/'
   return `${path.pathname}${path.search}${path.hash}`
 }
 
-type AuthClaims = {
-  sub?: string
-  growth_desk_access?: unknown
-  amr?: unknown
+export function uuid(value: unknown) {
+  const id = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) && !/^0{8}(-0{4}){3}-0{12}$/.test(id) ? id : ''
 }
 
-// Call only with claims verified by Supabase, never browser-decoded JWT data.
-export function canAccessWorkspace(claims: AuthClaims, masterUserId: string) {
-  if (!masterUserId) return false
-  const methods = Array.isArray(claims.amr)
-    ? claims.amr.map((entry: { method?: string }) => entry?.method)
-    : []
-  if (claims.growth_desk_access === 'master') {
-    return claims.sub === masterUserId && methods.includes('password') && !methods.includes('oauth')
+// This function accepts only verified Supabase claims from password sessions.
+export function canUseEmergencyLogin(claims: { sub?: string; is_anonymous?: boolean; amr?: unknown }, master: string) {
+  if (!master || claims.sub !== master || claims.is_anonymous || !Array.isArray(claims.amr)) return false
+  const methods = claims.amr.map(entry => entry?.method)
+  return methods.includes('password') && methods.every(m => ['password', 'totp', 'token_refresh'].includes(m))
+}
+
+export function entraPermissions(groupIds: unknown, groups: AuthConfig['groups']) {
+  if (!Array.isArray(groupIds)) return null
+  if (groups.users === groups.administrators) return null
+  const ids = new Set(groupIds.map(uuid).filter(Boolean))
+  const administrator = ids.has(groups.administrators)
+  if (!administrator && !ids.has(groups.users)) return null
+  return {
+    administrator,
+    role: administrator ? 'editor' : 'none',
+    groups: [groups.users, groups.administrators].filter(id => ids.has(id)),
+  } as const
+}
+
+// Bind an immutable Entra object ID to an existing Compass account, never by email.
+export function accountIdFor(oid: string, mappings: string | undefined, master: string) {
+  if (!uuid(oid) || !master) return ''
+  try {
+    const map = JSON.parse(mappings?.trim() || '{}')
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return ''
+    const entries = Object.entries(map).map(([id, value]) => [uuid(id), uuid(value)])
+    if (entries.some(([id, value]) => !id || !value || value === master)) return ''
+    const lookup = new Map(entries.map(([id, value]) => [id, value]))
+    if (lookup.size !== entries.length || new Set(lookup.values()).size !== entries.length) return ''
+    const id = lookup.get(uuid(oid)) ?? ''
+    return id === master ? '' : id
+  } catch {
+    return ''
   }
-  return claims.growth_desk_access === 'm365' && claims.sub !== masterUserId && methods.includes('oauth') && !methods.includes('password')
 }

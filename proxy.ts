@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { getAuthConfig } from '@/lib/authConfig'
-import { canAccessWorkspace } from '@/lib/authPolicy'
+import { canUseEmergencyLogin } from '@/lib/authPolicy'
+import { readWorkspaceSession, sessionCookie } from '@/lib/entra'
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -22,6 +23,13 @@ export async function proxy(request: NextRequest) {
     pathname === '/favicon.ico'
 
   if (isPublicRoute) {
+    return supabaseResponse
+  }
+
+  const authConfig = getAuthConfig()
+  const direct = request.cookies.get(sessionCookie)?.value
+  if (await readWorkspaceSession(authConfig, direct)) {
+    supabaseResponse.headers.set('Cache-Control', 'private, no-store')
     return supabaseResponse
   }
 
@@ -61,11 +69,10 @@ export async function proxy(request: NextRequest) {
       process.env.NODE_ENV === 'development' ? 3000 : 8000,
     )
 
-    user = userResult.data.user
-    const authConfig = getAuthConfig()
+    user = userResult.error || userResult.data.user?.is_anonymous ? null : userResult.data.user
     if (user && authConfig.ssoEnabled) {
       const claimsResult = await withTimeout(supabase.auth.getClaims(), 8000)
-      if (claimsResult.error || !claimsResult.data || !canAccessWorkspace(claimsResult.data.claims, authConfig.masterUserId)) {
+      if (claimsResult.error || claimsResult.data?.claims.sub !== user.id || !canUseEmergencyLogin(claimsResult.data.claims, authConfig.masterUserId)) {
         user = null
       }
     }
@@ -83,6 +90,7 @@ export async function proxy(request: NextRequest) {
       ? NextResponse.json({ error: 'Sign in with an authorised account.' }, { status: 401 })
       : NextResponse.redirect(redirectUrl)
     supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie))
+    if (direct) response.cookies.delete(sessionCookie)
     return response
   }
 
