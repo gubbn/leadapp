@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, RotateCcw, Trash2, X } from 'lucide-react'
 import { money, newLine } from '@/lib/quoteBuilder'
 import { cleanProductName, pricesOf, priceError, type PriceItem, type Prices } from '@/lib/priceList'
 import { Compare, field, label, primary, secondary, type Sources } from '../builder/Assist'
 import Pax8Picker from './Pax8Picker'
 
-export default function ProductEditor({ product, editable, sources, saved, close }: {
-  product: PriceItem; editable: boolean; sources: Sources; saved: (product: PriceItem) => void; close: () => void
+export default function ProductEditor({ product, editable, canDelete, sources, saved, close }: {
+  product: PriceItem; editable: boolean; canDelete: boolean; sources: Sources; saved: (product: PriceItem) => void; close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const creating = !product.id
@@ -43,17 +43,27 @@ export default function ProductEditor({ product, editable, sources, saved, close
     setMessage('')
   }
 
-  async function save(check: boolean) {
-    if (busy || !editable || incomplete || conflict) return
+  async function save(action: 'save' | 'check' | 'delete' | 'restore') {
+    if (busy || conflict) return
+    const changingStatus = action === 'delete' || action === 'restore'
+    if (changingStatus) {
+      if (!canDelete || creating) return
+      if (action === 'delete' && !window.confirm(
+        'Delete “' + product.name + '” from the price book?\n\n' +
+        'It will be removed from new quotes. Saved drafts and issued quotes will stay unchanged.' +
+        (changed ? '\n\nUnsaved edits will be discarded.' : '')
+      )) return
+    } else if (!editable || incomplete || product.deleted) return
     setBusy(true)
     setMessage('')
     try {
+      const identity = { id: product.id, revision: product.revision }
       const response = await fetch('/api/quotes/prices', {
-        method: creating ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(creating ? { name } : { id: product.id, revision: product.revision }),
+        method: action === 'delete' ? 'DELETE' : creating ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(changingStatus ? { ...identity, action } : {
+          ...(creating ? { name } : identity),
           ...(custom ? { restricted } : {}),
-          ...(paxId !== product.paxId ? { paxId } : {}), check, prices,
+          ...(paxId !== product.paxId ? { paxId } : {}), check: action === 'check', prices,
         }),
       })
       const result = await response.json()
@@ -77,7 +87,7 @@ export default function ProductEditor({ product, editable, sources, saved, close
     <div className="flex items-start justify-between gap-4 border-b border-stone-200 p-5">
       <div>
         <p className="text-xs font-bold tracking-wider text-red-700 uppercase">
-          {creating ? 'Price list' : editable ? 'Edit price' : 'Price details'} · {custom ? 'Compass' : 'Products row ' + product.source}</p>
+          {product.deleted ? 'Deleted product' : creating ? 'Price list' : editable ? 'Edit price' : 'Price details'} · {custom ? 'Compass' : 'Products row ' + product.source}</p>
         <h2 className="mt-1 text-xl font-black" id="price-title">{creating ? 'Add product' : product.name}</h2>
         {creating ? <p className="mt-1 text-xs text-stone-500">Enter unit prices in GBP excluding VAT.</p> :
           <p className="mt-1 text-xs text-stone-500">{product.checked ? 'Last checked ' + product.checked : 'No check date'}
@@ -93,7 +103,7 @@ export default function ProductEditor({ product, editable, sources, saved, close
           <input className={field} required maxLength={200} placeholder="Name shown on quotes" value={name}
             onChange={e => { setName(e.target.value); setMessage('') }} />
         </label>}
-        {custom && <label className="col-span-full flex items-start gap-2 rounded-xl bg-stone-50 p-3 text-sm">
+        {custom && !product.deleted && <label className="col-span-full flex items-start gap-2 rounded-xl bg-stone-50 p-3 text-sm">
           <input className="mt-1 accent-red-600" type="checkbox" checked={restricted}
             onChange={e => { setRestricted(e.target.checked); setMessage('') }} />
           <span><strong>Restrict to pricing staff</strong><span className="mt-0.5 block text-xs text-stone-600">
@@ -131,13 +141,19 @@ export default function ProductEditor({ product, editable, sources, saved, close
           sources={sources} update={patch => change({ cost: patch.cost ?? null })} />}
       </fieldset>}
       {editable && <p className="text-xs leading-5 text-stone-600">New quote lines use the saved rates. Existing drafts and issued quotes keep their prices. Saving without a check clears the previous check date.</p>}
-      {(message || (problem && (!creating || sell !== null))) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{message || problem}</p>}
+      {product.deleted && <p className="text-sm text-stone-600">Restoring this product will make it available to {product.agent ? 'all quote users' : 'pricing staff only'} again.</p>}
+      {(message || (!product.deleted && problem && (!creating || sell !== null))) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{message || problem}</p>}
     </div>
     <div className="flex flex-wrap items-center justify-end gap-2 border-t border-stone-200 p-4">
+      {canDelete && !creating && !product.deleted && !conflict && <button disabled={busy} className="mr-auto inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+        onClick={() => save('delete')}><Trash2 size={16} /> Delete product</button>}
       <button disabled={busy} className={secondary} onClick={dismiss}>{editable ? 'Cancel' : 'Close'}</button>
-      {conflict ? <button className={primary} onClick={() => window.location.reload()}>Refresh list</button> : editable && <>
-        <button className={secondary} disabled={busy || !changed || incomplete} onClick={() => save(false)}>{creating ? 'Add product' : 'Save changes'}</button>
-        <button className={primary} disabled={busy || incomplete} onClick={() => save(true)}><Check size={16} />
+      {conflict ? <button className={primary} onClick={() => window.location.reload()}>Refresh list</button>
+        : product.deleted && canDelete ? <button className={primary} disabled={busy} onClick={() => save('restore')}>
+          <RotateCcw size={16} /> {busy ? 'Restoring…' : 'Restore product'}</button>
+        : editable && <>
+        <button className={secondary} disabled={busy || !changed || incomplete} onClick={() => save('save')}>{creating ? 'Add product' : 'Save changes'}</button>
+        <button className={primary} disabled={busy || incomplete} onClick={() => save('check')}><Check size={16} />
           {busy ? 'Saving…' : creating ? 'Add & mark checked' : changed ? 'Save & mark checked' : 'Mark checked today'}
         </button>
       </>}

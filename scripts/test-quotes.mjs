@@ -184,6 +184,24 @@ test('sales-only responses remove private rows, supplier costs, uplift, bundle a
   assert.equal(newLine(projected.products[0]).cost, null)
 })
 
+test('deletion survives workbook reloads and removes recommendations without changing saved quotes', () => {
+  const base = { rates: { vat: 20 }, products: [
+    { ...products[0], recommend: 'B, Installation' }, { ...products[1], agent: true },
+  ] }
+  const saved = newLine(base.products[1])
+  const revision = { product_id: 'b', revision: 1, prices: { ...pricesOf(base.products[1]), deleted: true },
+    checked: null, changed_at: '2026-12-17' }
+  const book = mergePrices(base, [revision])
+  assert.deepEqual(book.products.map(p => p.id), ['a'])
+  assert.deepEqual(sellingCatalogue(book).products.map(p => p.id), ['a'])
+  assert.deepEqual(recommendations([newLine(products[0])], book.products).map(r => r.name), ['Installation'])
+  assert.equal(mergePrices(JSON.parse(JSON.stringify(base)), [revision]).products.length, 1)
+  assert.equal(base.products[0].recommend, 'B, Installation')
+  assert.equal(saved.name, 'B')
+  assert.equal(saved.sell, 15)
+  assert.equal(calculate(draft(saved)).monthly.net, 1500)
+})
+
 test('source workbook spot checks on the imported catalogue', { skip: !existsSync(file) }, () => {
   const { products, rates } = JSON.parse(readFileSync(file, 'utf8'))
   const row = n => products.find(p => p.source === n)

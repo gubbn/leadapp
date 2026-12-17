@@ -19,6 +19,7 @@ export type Prices = Pick<Product, 'cost' | 'sell' | 'multiplier' | 'term' | 'of
 type StoredPrices = Prices & {
   custom?: { name: string; restricted: boolean }
   paxId?: string | null
+  deleted?: boolean
 }
 export type PriceRevision = {
   product_id: string
@@ -28,7 +29,7 @@ export type PriceRevision = {
   changed_at: string
   changed_by: string
 }
-export type PriceItem = Product & { revision: number; changedAt: string | null }
+export type PriceItem = Product & { revision: number; changedAt: string | null; deleted: boolean }
 export type PriceBook = { rates: Catalogue['rates']; products: PriceItem[] }
 
 export function cleanProductName(value: unknown) {
@@ -43,7 +44,7 @@ export function validPaxId(value: unknown): value is string {
 export function blankProduct(): PriceItem {
   return {
     id: '', source: 0, name: '', bundle: '', recommend: '', review: '', paxId: null, agent: true,
-    checked: null, changedAt: null, revision: 0, cost: null, sell: null, multiplier: null, term: 1, offer: null,
+    checked: null, changedAt: null, revision: 0, deleted: false, cost: null, sell: null, multiplier: null, term: 1, offer: null,
   }
 }
 
@@ -64,17 +65,27 @@ export function priceError(values: unknown, allowDiscount: boolean) {
   return ''
 }
 
-export function mergePrices(catalogue: Catalogue, changes: PriceRevision[]): PriceBook {
+export function mergePrices(catalogue: Catalogue, changes: PriceRevision[], includeDeleted = false): PriceBook {
   const current = new Map(changes.map(change => [change.product_id, change]))
   const products: PriceItem[] = catalogue.products.map(p => {
     const change = current.get(p.id)
-    if (!change || change.prices.custom) return { ...p, revision: 0, changedAt: null }
+    if (!change || change.prices.custom) return { ...p, revision: 0, changedAt: null, deleted: false }
     return revisedItem(change, p)
   })
   for (const change of current.values()) {
     if (change.prices.custom) products.push(revisedItem(change))
   }
-  return { rates: catalogue.rates, products }
+  if (includeDeleted) return { rates: catalogue.rates, products }
+  const deletedNames = new Set(products.filter(p => p.deleted).map(p => cleanProductName(p.name).toLowerCase()))
+  const active = products.filter(p => !p.deleted)
+  // The workbook also recommends products by name, including free-text suggestions.
+  if (deletedNames.size) {
+    for (const p of active) {
+      if (p.recommend) p.recommend = p.recommend.split(',')
+        .filter(name => !deletedNames.has(cleanProductName(name).toLowerCase())).join(',')
+    }
+  }
+  return { rates: catalogue.rates, products: active }
 }
 
 export function revisedItem(change: PriceRevision, imported?: Product): PriceItem {
@@ -82,7 +93,7 @@ export function revisedItem(change: PriceRevision, imported?: Product): PriceIte
   const base = imported ?? blankProduct()
   const custom = prices.custom
   return {
-    ...base, ...pricesOf(prices), id, checked, revision, changedAt,
+    ...base, ...pricesOf(prices), id, checked, revision, changedAt, deleted: prices.deleted === true,
     name: custom ? custom.name : base.name,
     agent: custom ? custom.restricted === false : base.agent,
     paxId: prices.paxId === undefined ? base.paxId : prices.paxId,

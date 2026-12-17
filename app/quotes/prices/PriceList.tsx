@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronRight, Plus, Search, ShieldCheck } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronRight, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react'
 import { money, stale } from '@/lib/quoteBuilder'
 import { blankProduct, type PriceItem } from '@/lib/priceList'
 import { field, primary, type Sources } from '../builder/Assist'
@@ -26,10 +26,12 @@ function CheckStatus({ product: p, today }: { product: PriceItem; today: string 
 const columns = { name: 'Product', term: 'Billing', cost: 'Unit cost', multiplier: 'Uplift', sell: 'Unit sell', offer: '36-month offer', checked: 'Price check' }
 type Sort = keyof typeof columns
 
-export default function PriceList({ initial, editable, today, sources }: {
-  initial: PriceItem[]; editable: boolean; today: string; sources: Sources
+export default function PriceList({ initial, editable, canDelete, today, sources }: {
+  initial: PriceItem[]; editable: boolean; canDelete: boolean; today: string; sources: Sources
 }) {
-  const [products, setProducts] = useState(initial)
+  const [entries, setEntries] = useState(initial)
+  const products = entries.filter(p => !p.deleted)
+  const deleted = canDelete ? entries.filter(p => p.deleted).sort((a, b) => (b.changedAt ?? '').localeCompare(a.changedAt ?? '')) : []
   const [search, setSearch] = useState('')
   const [billing, setBilling] = useState('')
   const [filter, setFilter] = useState('All products')
@@ -61,7 +63,7 @@ export default function PriceList({ initial, editable, today, sources }: {
         <p className="mt-2 text-sm text-stone-600">GBP per unit, excluding VAT. Prices are due for review after 90 days.</p></div>
       <div className="flex items-center gap-3">
         <span className="inline-flex items-center gap-2 text-sm font-bold">
-          <ShieldCheck size={16} /> {editable ? 'Editor' : 'View only'}</span>
+          <ShieldCheck size={16} /> {canDelete ? 'Administrator' : editable ? 'Editor' : 'View only'}</span>
         {editable && <button className={primary} onClick={() => { setNotice(''); setSelected(blankProduct()) }}>
           <Plus size={17} /> Add product
         </button>}
@@ -75,6 +77,22 @@ export default function PriceList({ initial, editable, today, sources }: {
       </button>)}
     </div>
     {notice && <p role="status" className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">{notice}</p>}
+    {deleted.length > 0 && <details className="mt-4 rounded-xl border border-stone-200 bg-white text-sm">
+      <summary className="cursor-pointer px-4 py-3 font-bold">
+        <Trash2 className="mx-1 inline" size={15} /> Deleted products ({deleted.length})
+      </summary>
+      <div className="max-h-64 divide-y divide-stone-100 overflow-y-auto border-t border-stone-200">
+        {deleted.map(p => <button key={p.id} onClick={() => { setNotice(''); setSelected(p) }}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-stone-50">
+          <span className="min-w-0 wrap-anywhere font-bold">{p.name}
+            <span className="block text-xs font-normal text-stone-500">
+              {p.changedAt && 'Deleted ' + ukDate.format(new Date(p.changedAt))}{!p.agent && ' · Restricted'}
+            </span>
+          </span>
+          <span className="shrink-0 font-bold text-red-700">Review &amp; restore</span>
+        </button>)}
+      </div>
+    </details>}
     <section className="mt-5 rounded-2xl border border-stone-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center gap-3 p-4 sm:px-5">
         <div className="relative w-full sm:max-w-md sm:flex-1">
@@ -122,21 +140,28 @@ export default function PriceList({ initial, editable, today, sources }: {
         </table>
       </div>
       {!rows.length && <div className="space-y-2 p-10 text-center text-sm text-stone-600">
-        <p>No products match your filters.</p>
-        <button className="font-bold text-red-700" onClick={() => { setSearch(''); setBilling(''); setFilter('All products') }}>Clear filters</button>
+        <p>{products.length ? 'No products match your filters.' : 'There are no active products.'}</p>
+        {products.length > 0 && <button className="font-bold text-red-700" onClick={() => { setSearch(''); setBilling(''); setFilter('All products') }}>Clear filters</button>}
       </div>}
     </section>
-    {selected && <ProductEditor product={selected} editable={editable} sources={sources}
+    {selected && <ProductEditor product={selected} editable={editable && !selected.deleted} canDelete={canDelete} sources={sources}
       close={() => setSelected(null)} saved={updated => {
         if (!selected.id) {
-          setProducts(current => [updated, ...current])
+          setEntries(current => [updated, ...current])
           setBilling('')
           setFilter('All products')
           setSearch(updated.name)
           setNotice(updated.name + ' added. ' + (updated.agent ? 'Available to all quote users.' : 'Restricted to pricing staff.'))
         } else {
-          setProducts(current => current.map(item => item.id === updated.id ? updated : item))
-          setNotice(updated.name + (updated.checked ? ' saved and checked.' : ' saved. Price check pending.'))
+          setEntries(current => current.map(item => item.id === updated.id ? updated : item))
+          if (updated.deleted || selected.deleted) {
+            setNotice(updated.name + (updated.deleted ? ' deleted. You can restore it from Deleted products.' : ' restored.'))
+            setSearch(updated.deleted ? '' : updated.name)
+            setBilling('')
+            setFilter('All products')
+          } else {
+            setNotice(updated.name + (updated.checked ? ' saved and checked.' : ' saved. Price check pending.'))
+          }
         }
         setSelected(null)
         if ('BroadcastChannel' in window) {

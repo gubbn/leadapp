@@ -29,6 +29,14 @@ New products are available for all quote users by default. Select **Restrict to 
 
 The list filters to the new item after creation. Clear the search to see the whole list. A quote builder open in another tab of the same browser refreshes its catalogue when a price is saved. Reopen the builder on another device to see the change. Existing line prices stay as quoted.
 
+### Delete or restore a product
+
+Sign in with Microsoft 365 as a member of **Compass-Administrators**. Open a row in **Revenue → Price list**, choose **Delete product**, check the name and confirm. Password sign-ins and other pricing roles cannot delete or restore products.
+
+Deletion removes an imported or manually added product from the active price list and the quote builder. Saved drafts, issued quotes, price history and the source workbook stay unchanged. The name remains reserved while the product is deleted.
+
+To undo a deletion, expand **Deleted products** above the price list, choose **Review & restore** beside the item, then **Restore product**. Its saved prices, access restrictions, last check date and Pax8 link are preserved. Both actions use the existing price revision storage.
+
 ### Password account permissions
 
 The allowlist below grants pricing permissions only for password sessions.

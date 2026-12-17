@@ -20,5 +20,6 @@ export async function quoteAccount() {
   const access = await permissions()
   // Entra roles are authoritative, including an explicit lack of pricing access.
   const role = account.direct?.role ?? priceRole(account.user, access)
-  return { userId: account.user.id, role, canBuild: role !== 'none' || access?.restrictBuilder !== true }
+  const canDelete = role === 'editor' && account.direct?.administrator === true
+  return { userId: account.user.id, role, canDelete, canBuild: role !== 'none' || access?.restrictBuilder !== true }
 }

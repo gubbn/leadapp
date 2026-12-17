@@ -336,11 +336,11 @@ test('Microsoft pricing access follows the administrator group even when the pas
     './userSettingsServer': { getSettingsAccount: async () => account },
     './priceList': { priceRole: () => 'editor' },
   })
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'none', canBuild: false })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'none', canBuild: false, canDelete: false })
   account.direct = entraPermissions([administrators], groups)
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: true })
   account.direct = null
-  assert.equal((await quoteAccount()).role, 'editor')
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: false })
 })
 
 test('the quote builder only accepts authorised supplier comparisons', async () => {
@@ -443,6 +443,84 @@ test('price creators can add shared or restricted products and preserve mappings
   assert.equal((await request(forged, 'PATCH')).status, 200)
   assert.equal((await readCatalogue()).products[0].agent, false)
   assert.equal((await readCatalogue()).products[0].name, 'Existing')
+})
+
+test('only administrators can delete or restore a product at its current price revision', async () => {
+  const list = load('lib/priceList')
+  const original = { ...list.blankProduct(), id: '111111111111', name: 'Setup', source: 85,
+    sell: null, cost: 12, checked: '2026-11-03', paxId: makeId(64), agent: false }
+  const base = { rates: { vat: 20 }, products: [original] }
+  const revisions = []
+  const readCatalogue = async ({ includeDeleted = false } = {}) => list.mergePrices(base, revisions, includeDeleted)
+  let account = null
+  const routes = load('app/api/quotes/prices/route', {
+    '@/lib/priceAccess': { quoteAccount: async () => account },
+    '@/lib/priceList': list, '@/lib/quoteCatalogue': { readCatalogue },
+    '@/lib/priceChanges': { appendPrice: async row => {
+      if (revisions.some(r => r.product_id === row.product_id && r.revision === row.revision)) return false
+      revisions.push(row)
+      return true
+    } },
+    '@/lib/quoteActions': { quoteToday: () => '2026-12-17' },
+  })
+  const send = (method, body, site = 'same-origin') => routes[method](new Request(origin + '/api/quotes/prices', {
+    method, headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': site }, body: JSON.stringify(body),
+  }))
+  const remove = { id: original.id, revision: 0, canDelete: true, administrator: true, changed_by: master }
+  const restore = { id: original.id, revision: 1, action: 'restore' }
+  const prices = { cost: 5, sell: 10, multiplier: 2, term: 1, offer: null }
+  assert.equal((await send('DELETE', remove)).status, 401)
+  for (const role of ['none', 'viewer', 'editor']) {
+    account = { role, userId: staff, canDelete: false }
+    assert.equal((await send('DELETE', remove)).status, 403)
+    assert.equal((await send('PATCH', restore)).status, 403)
+  }
+  account = { role: 'editor', userId: staff, canDelete: true }
+  assert.equal((await send('DELETE', remove, 'cross-site')).status, 400)
+  assert.equal((await send('DELETE', { id: original.id })).status, 400)
+  assert.equal((await send('DELETE', { id: 'unknown', revision: 0 })).status, 404)
+  assert.equal((await send('DELETE', { ...remove, revision: 99 })).status, 409)
+  assert.equal(revisions.length, 0)
+  const results = await Promise.all([send('DELETE', { ...remove, prices }), send('DELETE', remove)])
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 409])
+  assert.equal(revisions.length, 1)
+  assert.equal(revisions[0].changed_by, staff)
+  assert.equal(revisions[0].prices.sell, null)
+  assert.equal((await readCatalogue()).products.length, 0)
+  assert.equal((await readCatalogue({ includeDeleted: true })).products[0].deleted, true)
+  assert.equal((await send('DELETE', { ...remove, revision: 1 })).status, 409)
+  assert.equal((await send('PATCH', { ...remove, revision: 1, check: true, prices })).status, 409)
+  const response = await send('PATCH', { ...restore, prices, restricted: false })
+  assert.equal(response.status, 200)
+  const { product } = await response.json()
+  assert.equal(product.deleted, false)
+  assert.equal(product.revision, 2)
+  assert.equal(product.sell, null)
+  assert.equal(product.paxId, original.paxId)
+  assert.equal(product.checked, original.checked)
+  assert.equal(product.agent, false)
+  assert.equal((await send('PATCH', restore)).status, 409)
+  assert.equal((await send('DELETE', remove)).status, 409)
+
+  // A password editor cannot inject the deletion flag into a normal create or edit.
+  account.canDelete = false
+  const custom = { name: 'Custom', prices: { ...prices, deleted: true }, check: true, restricted: true, paxId: makeId(50) }
+  const { product: created } = await (await send('POST', custom)).json()
+  assert.equal(created.deleted, false)
+  assert.equal((await send('PATCH', { id: created.id, revision: 1, ...custom })).status, 200)
+  assert.equal((await readCatalogue()).products.length, 2)
+  account.canDelete = true
+  assert.equal((await send('DELETE', { id: created.id, revision: 2 })).status, 200)
+  assert.equal((await readCatalogue()).products.length, 1)
+  assert.equal((await send('POST', custom)).status, 409)
+  const restored = await send('PATCH', { id: created.id, revision: 3, action: 'restore' })
+  assert.equal(restored.status, 200)
+  const item = (await restored.json()).product
+  assert.equal(item.name, 'Custom')
+  assert.equal(item.agent, false)
+  assert.equal(item.sell, prices.sell)
+  assert.equal(item.paxId, custom.paxId)
+  assert.equal(list.sellingCatalogue(await readCatalogue()).products.length, 0)
 })
 
 test('only price editors can search Pax8 and invalid requests stay local', async () => {
