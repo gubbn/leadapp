@@ -16,9 +16,6 @@ export default async function QuoteBuilderPage() {
   const book = await readCatalogue()
   const catalogue = internal || !book ? book : sellingCatalogue(book)
   const { pax, gateways, warning } = suppliers()
-  const agent = process.env.QUOTE_AGENT_URL
-    ? (process.env.QUOTE_AGENT_TOKEN ? 'your agent' : '')
-    : process.env.GEMINI_API_KEY ? 'Gemini' : ''
-  return <Builder catalogue={catalogue} today={quoteToday()} agent={agent} internal={internal}
+  return <Builder catalogue={catalogue} today={quoteToday()} internal={internal}
     sources={internal ? { pax, gateways: gateways.map(s => s.name), warning } : { pax: false, gateways: [], warning: '' }} />
 }

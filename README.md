@@ -2,7 +2,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 See the [Compass quote builder guide](docs/quote-builder.md) for price book import,
 [restricted price list access](docs/quote-builder.md#restricted-price-list),
-private drafts, AI suggestions and supplier comparisons.
+private drafts and supplier comparisons.
 
 ## Run with Docker Desktop (development)
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { calculate, customerCopy, newLine, stale, recommendations, agentCatalogue, proposalFrom } from '../lib/quoteBuilder.ts'
+import { calculate, customerCopy, newLine, stale, recommendations } from '../lib/quoteBuilder.ts'
 import { comparePrices, gatewayRates, paxRates } from '../lib/quoteSuppliers.ts'
 import { mergePrices, priceError, priceRole, pricesOf, sellingCatalogue } from '../lib/priceList.ts'
 
@@ -61,14 +61,17 @@ test('customer copy excludes all internal fields and unselected private catalogu
 const products = [{ id: 'a', name: 'A', term: 12, sell: 20, cost: 15, agent: true, recommend: 'B' },
   { id: 'b', name: 'B', term: 12, sell: 15, cost: 13, agent: false, recommend: '' }]
 
-test('suggestions only select eligible catalogue items and cannot supply prices or invoke actions', () => {
-  assert.deepEqual(agentCatalogue(products), [{ id: 'a', name: 'A', term: 12 }])
-  const item = { productId: 'a', quantity: 4 }
-  const propose = (...items) => proposalFrom({ items, unmatched: [] }, products)
-  assert.deepEqual(propose({ ...item, sell: 0, issue: true }).items, [item])
-  for (const productId of ['b', 'x']) assert.throws(() => propose({ ...item, productId }))
-  assert.throws(() => propose(item, item))
-  for (const quantity of [-1, 0, 1.5, '1', 100001]) assert.throws(() => propose({ ...item, quantity }))
+test('manual quotes combine catalogue prices and custom lines without exposing private costs', () => {
+  const book = sellingCatalogue({ rates: { vat: 20 }, products })
+  const line = newLine(book.products[0])
+  const quote = draft({ ...line, quantity: 3 }, make({ name: 'Setup', sell: 25 }))
+  const totals = calculate(quote)
+  assert.deepEqual(totals.errors, [])
+  assert.equal(totals.monthly.net, 6000)
+  assert.equal(totals.once.net, 2500)
+  assert.equal(totals.first.gross, 10200)
+  assert.equal(line.cost, null)
+  assert.deepEqual(customerCopy(quote, totals).lines.map(l => l.name), ['A', 'Setup'])
 })
 
 test('recommendations drop selected products and checks expire after 90 days', () => {

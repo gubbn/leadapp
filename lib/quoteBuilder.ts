@@ -11,6 +11,7 @@ export type Product = {
   bundle: string
   recommend: string
   checked: string | null
+  // Existing catalogue field for standard sales eligibility. False keeps restricted rows private.
   agent: boolean
   review: string
 }
@@ -137,28 +138,6 @@ export function recommendations(lines: Line[], products: Product[]) {
     return item && chosen.has(item.id) ? [] : [{ name, item }]
   })
 }
-
-export type Proposal = { items: { productId: string; quantity: number }[]; unmatched: string[] }
-export function agentCatalogue(products: Product[]) {
-  return products.filter(p => p.agent && p.sell !== null && p.sell >= 0).map(({ id, name, term }) => ({ id, name, term }))
-}
-
-export function proposalFrom(input: unknown, products: Product[]): Proposal {
-  const data = input as Partial<Proposal> | null
-  if (!Array.isArray(data?.items) || data.items.length > 50 ||
-    !Array.isArray(data.unmatched) || data.unmatched.length > 50 ||
-    data.unmatched.some(s => typeof s !== 'string' || s.length > 300) ||
-    (!data.items.length && !data.unmatched.length)) throw Error('Expected items and unmatched requirements in the agent response.')
-  const allowed = new Set(agentCatalogue(products).map(p => p.id))
-  const items = data.items.map(item => {
-    if (!item || !allowed.delete(item.productId) || !Number.isInteger(item.quantity) ||
-      item.quantity < 1 || item.quantity > 100000) throw Error('Check the returned product IDs and quantities. Only one entry per available product is allowed.')
-    return { productId: item.productId, quantity: item.quantity }
-  })
-  return { items, unmatched: data.unmatched }
-}
-
-export const instructions = 'Suggest a quote from this catalogue only. Match the requested products and quantities. Do not guess unclear requirements. Put questions and missing items in unmatched. Return only JSON of the form {"items":[{"productId":"exact id","quantity":1}],"unmatched":["question"]}. Combine identical items. Do not include prices, discounts or customer details.'
 
 // Explicitly project only customer-visible fields for the print view and tracker.
 export function customerCopy(draft: Draft, totals: ReturnType<typeof calculate>) {

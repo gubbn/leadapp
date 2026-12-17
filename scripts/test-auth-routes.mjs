@@ -343,6 +343,36 @@ test('Microsoft pricing access follows the administrator group even when the pas
   assert.equal((await quoteAccount()).role, 'editor')
 })
 
+test('the quote builder only accepts authorised supplier comparisons', async () => {
+  let role = 'editor'
+  let reads = 0
+  const comparisons = []
+  const { POST } = load('app/api/quotes/builder/route', {
+    '@/lib/priceAccess': { quoteAccount: async () => ({ canBuild: true, role }) },
+    '@/lib/quoteCatalogue': { readCatalogue: async () => {
+      reads++
+      return { products: [{ id: 'test', paxId: 'supplier-id' }] }
+    } },
+    '@/lib/quoteSuppliers': { comparePrices: async (query, id) => {
+      comparisons.push({ query, id })
+      return [{ name: 'Supplier', rates: [] }]
+    } },
+  })
+  const post = body => POST(new Request(origin + '/api/quotes/builder', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }))
+  const query = { sku: 'A', quantity: 2, term: 12 }
+  const compare = { action: 'compare', productId: 'test', ...query }
+  assert.equal((await post({ action: 'suggest', brief: 'Test' })).status, 400)
+  role = 'none'
+  assert.equal((await post(compare)).status, 403)
+  assert.equal(reads, 0)
+  assert.equal(comparisons.length, 0)
+  role = 'editor'
+  assert.equal((await post(compare)).status, 200)
+  assert.deepEqual(comparisons, [{ query, id: 'supplier-id' }])
+})
+
 test('the price API accepts an administrator alone and rejects ordinary staff writes', async () => {
   setup()
   const { entraPermissions } = fixtures['./authPolicy']

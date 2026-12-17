@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ListFilter, Plus, Save, ShoppingBag, Sparkles } from 'lucide-react'
+import { ArrowLeft, ListFilter, Plus, Save, ShoppingBag } from 'lucide-react'
 import AppHeader from '@/app/components/AppHeader'
 import { supabase } from '@/lib/supabaseClient'
 import { addBusinessDays } from '@/lib/quoteActions'
 import { calculate, customerCopy, newLine, recommendations, stale, unitPrice, type Catalogue, type Draft, type Line } from '@/lib/quoteBuilder'
-import { field, label, primary, secondary, Suggest, type Sources } from './Assist'
+import { field, label, primary, secondary, type Sources } from './Assist'
 import { EditLine, numeric, Picker } from './Lines'
 import { Preview, Summary, trackerNotes } from './Summary'
 
@@ -33,8 +33,8 @@ async function loadCompanies() {
   }
 }
 
-export default function Builder({ catalogue, today, sources, agent, internal }: {
-  catalogue: Catalogue | null; today: string; sources: Sources; agent: string; internal: boolean
+export default function Builder({ catalogue, today, sources, internal }: {
+  catalogue: Catalogue | null; today: string; sources: Sources; internal: boolean
 }) {
   const router = useRouter()
   const { products, rates } = catalogue ?? emptyCatalogue
@@ -49,7 +49,6 @@ export default function Builder({ catalogue, today, sources, agent, internal }: 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState(false)
-  const [assist, setAssist] = useState(false)
   const [dirty, setDirty] = useState(false)
   const company = companies.find(c => c.id === draft.company)
   const people = contacts.filter(c => c.company_id === draft.company)
@@ -111,12 +110,11 @@ export default function Builder({ catalogue, today, sources, agent, internal }: 
     })) })
     setDirty(false)
     setError('')
-    setAssist(false)
   }
 
-  function add(lines: Line[]) {
-    const additions = internal ? lines.map(line => ({ ...line, multiplier: line.multiplier ?? rates.multiplier })) : lines
-    change({ lines: [...draft.lines, ...additions] })
+  function add(line: Line) {
+    const item = internal ? { ...line, multiplier: line.multiplier ?? rates.multiplier } : line
+    change({ lines: [...draft.lines, item] })
   }
 
   async function save() {
@@ -222,15 +220,10 @@ export default function Builder({ catalogue, today, sources, agent, internal }: 
             </div>
           </section>
           <section className="grid min-w-0 gap-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold">Items <span className="ml-1 rounded-full bg-stone-100 px-2 py-1 text-xs">{draft.lines.length}</span></h2>
-              <button className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm font-bold text-red-700" aria-expanded={assist} onClick={() => setAssist(!assist)}>
-                <Sparkles size={16} /> {assist ? 'Close assistant' : 'Draft with AI'}</button>
-            </div>
-            {assist && <Suggest {...{ products, agent, add }} />}
-            <Picker internal={internal} catalogue={catalogue ?? emptyCatalogue} add={line => add([line])} />
+            <h2 className="text-lg font-bold">Items <span className="ml-1 rounded-full bg-stone-100 px-2 py-1 text-xs">{draft.lines.length}</span></h2>
+            <Picker internal={internal} catalogue={catalogue ?? emptyCatalogue} add={add} />
             {!draft.lines.length && <div className="grid justify-items-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50 px-4 py-7 text-center text-sm text-stone-600">
-              <ShoppingBag size={23} /><strong>Start with a product or an AI brief</strong>
+              <ShoppingBag size={23} /><strong>Choose a product or add a custom line</strong>
               <p>Include installation and freight for hardware.</p>
             </div>}
             {totals.rows.map(({ line, net, profit }) => <EditLine key={line.key} {...{ line, net, profit, sources, today, internal }}
@@ -240,7 +233,7 @@ export default function Builder({ catalogue, today, sources, agent, internal }: 
             {!!extra.length && <div className="grid justify-items-start gap-1.5 rounded-lg bg-stone-50 p-3 text-sm">
               <h3 className="text-xs font-bold text-stone-600">Also recommended</h3>
               {extra.map(({ name, item }) => item
-                ? <button key={name} className="text-left font-bold text-red-700" onClick={() => add([newLine(item)])}>+ {name}</button>
+                ? <button key={name} className="text-left font-bold text-red-700" onClick={() => add(newLine(item))}>+ {name}</button>
                 : <span key={name}>{name}</span>)}
             </div>}
             <label className={label}>Customer message

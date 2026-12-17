@@ -51,7 +51,7 @@ For shared hosting, apply [quote-prices.sql](quote-prices.sql) to the Compass da
 
 ## Quote workflow
 
-Choose a company and an active contact, add a unique reference and select an optional opportunity. Search for an item, add a custom line or start with **Draft with AI**. Expand a line to see the source row, bundle, cost, price method, stock and customer note. The catalogue contains customer-specific rates. Check eligibility, billing and any old or missing price checks before issuing.
+Choose a company and an active contact, add a unique reference and select an optional opportunity. Search for a product, choose a shortcut for hardware, installation or freight, or add a custom line. Expand a line to see the source row, bundle, cost, price method, stock and customer note. The catalogue contains customer-specific rates. Check eligibility, billing and any old or missing price checks before issuing.
 
 **Save draft** keeps a snapshot including internal costs. Use **My drafts** to reopen one. Saving again updates that draft and checks for concurrent edits. **Customer preview** contains only the named customer, terms, selling prices, notes explicitly marked for customers and VAT breakdown. Use **Print / Save PDF** there. Review the print preview and turn off browser headers and footers if needed.
 
@@ -65,17 +65,9 @@ After issuing through your usual channel, **Record as issued** creates a tracker
 - Products I18 is an extended total. Its monthly offer uses the underlying cost and the workbook uplift. I37 gives a monthly offer and I59 is a waived setup charge requiring a recurring 36-month line. Choose offers explicitly. H85 returns a Boolean and H113 references quantity-dependent total cost. Neither is a usable unit price. Enter an amount before previewing. Check E112 against F112 before relying on that installation profit.
 - A price check becomes overdue after 90 days. Selecting a supplier price records the date. Changing quantity, SKU or term clears a previously selected supplier cost so it can be checked again.
 
-## AI options
+## Standard catalogue access
 
-**No integration needed.** Enter a brief without personal information, choose **Copy brief for another agent** and paste it into a trusted assistant. Paste its JSON into Compass and review the proposed items. The copied prompt includes product IDs, names and terms. No CRM records, supplier costs, price lists or customer-specific products are added. The importer disables agent selection if the product names or ordering change. Review excluded rows and the new catalogue fingerprint in the importer before enabling a revised list.
-
-**Direct connection.** Set `QUOTE_AGENT_URL` to a trusted HTTPS endpoint and `QUOTE_AGENT_TOKEN` to its bearer token. The endpoint receives a JSON POST with `instructions`, `brief` and `catalogue` (an array of `id`, `name` and `term`). Return JSON in this format, using actual catalogue IDs.
-
-```json
-{"items":[{"productId":"<catalogue id>","quantity":8}],"unmatched":["Confirm installation requirements."]}
-```
-
-When no custom URL is configured the existing `GEMINI_API_KEY` and optional `GEMINI_MODEL` enable the same workflow. Network calls happen only when a user requests suggestions. Compass accepts only reviewed catalogue IDs and positive quantities. Extra fields such as prices are ignored. The agent has no ability to issue quotes.
+The importer checks the product names and row order against the reviewed workbook. If either changes, it keeps the standard sales catalogue empty until the restricted rows and fingerprint have been reviewed. The existing `agent` field in the imported JSON records whether a product can appear in standard quotes. Keep this field when updating the price book.
 
 ## Supplier comparisons
 

@@ -18,7 +18,7 @@ const number = n => Number.isFinite(n) ? Number(n.toFixed(6)) : null
 const text = s => typeof s === 'string' ? s.trim() : ''
 const digest = s => createHash('sha256').update(s).digest('hex')
 const names = data.map(row => text(row[0]))
-// Only reviewed rows in this exact catalogue may be included in an AI prompt.
+// Only reviewed rows in this exact catalogue are available for standard sales quotes.
 // A change to any product name or row order fails closed until reviewed again.
 const fingerprint = digest(JSON.stringify(names))
 const reviewed = fingerprint === '9b41443b332390d27fd658219ffde09c826900059244ce18ebb770e0eee39557'
@@ -72,5 +72,5 @@ if (process.argv.includes('--check')) {
   await mkdir('private', { recursive: true })
   await writeFile(output, dataToWrite, { mode: 0o600 })
 }
-console.log(products.length, 'products,', products.filter(p => p.paxId).length, 'Pax8 links,', products.filter(p => p.agent).length, 'agent products')
-if (!reviewed) console.warn('Names need review before AI use. Fingerprint', fingerprint)
+console.log(products.length, 'products,', products.filter(p => p.paxId).length, 'Pax8 links,', products.filter(p => p.agent).length, 'standard sales products')
+if (!reviewed) console.warn('Names need review before sharing the standard catalogue. Fingerprint', fingerprint)
