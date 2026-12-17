@@ -15,16 +15,37 @@ export function priceRole(user: Account, access: unknown): PriceRole {
 }
 
 export type Prices = Pick<Product, 'cost' | 'sell' | 'multiplier' | 'term' | 'offer'>
+// Each latest revision is self-contained, including products created outside Excel.
+type StoredPrices = Prices & {
+  custom?: { name: string; restricted: boolean }
+  paxId?: string | null
+}
 export type PriceRevision = {
   product_id: string
   revision: number
-  prices: Prices
+  prices: StoredPrices
   checked: string | null
   changed_at: string
   changed_by: string
 }
 export type PriceItem = Product & { revision: number; changedAt: string | null }
 export type PriceBook = { rates: Catalogue['rates']; products: PriceItem[] }
+
+export function cleanProductName(value: unknown) {
+  if (typeof value !== 'string' || Array.from(value).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return ''
+  return value.normalize('NFKC').trim().replace(/\s+/gu, ' ')
+}
+
+export function validPaxId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
+}
+
+export function blankProduct(): PriceItem {
+  return {
+    id: '', source: 0, name: '', bundle: '', recommend: '', review: '', paxId: null, agent: true,
+    checked: null, changedAt: null, revision: 0, cost: null, sell: null, multiplier: null, term: 1, offer: null,
+  }
+}
 
 export function pricesOf({ cost, sell, multiplier, term, offer }: Prices): Prices {
   return { cost, sell, multiplier, term, offer }
@@ -45,14 +66,27 @@ export function priceError(values: unknown, allowDiscount: boolean) {
 
 export function mergePrices(catalogue: Catalogue, changes: PriceRevision[]): PriceBook {
   const current = new Map(changes.map(change => [change.product_id, change]))
+  const products: PriceItem[] = catalogue.products.map(p => {
+    const change = current.get(p.id)
+    if (!change || change.prices.custom) return { ...p, revision: 0, changedAt: null }
+    return revisedItem(change, p)
+  })
+  for (const change of current.values()) {
+    if (change.prices.custom) products.push(revisedItem(change))
+  }
+  return { rates: catalogue.rates, products }
+}
+
+export function revisedItem(change: PriceRevision, imported?: Product): PriceItem {
+  const { prices, product_id: id, checked, revision, changed_at: changedAt } = change
+  const base = imported ?? blankProduct()
+  const custom = prices.custom
   return {
-    rates: catalogue.rates,
-    products: catalogue.products.map(p => {
-      const change = current.get(p.id)
-      if (!change) return { ...p, revision: 0, changedAt: null }
-      return { ...p, ...pricesOf(change.prices), checked: change.checked, revision: change.revision,
-        changedAt: change.changed_at, review: change.checked ? '' : p.review }
-    }),
+    ...base, ...pricesOf(prices), id, checked, revision, changedAt,
+    name: custom ? custom.name : base.name,
+    agent: custom ? custom.restricted === false : base.agent,
+    paxId: prices.paxId === undefined ? base.paxId : prices.paxId,
+    review: checked ? '' : base.review,
   }
 }
 

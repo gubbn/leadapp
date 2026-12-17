@@ -19,8 +19,9 @@ async function request(body: object) {
 
 export type Sources = { pax: boolean; gateways: string[]; warning: string }
 
-export function Compare({ line, update, sources, product }: {
+export function Compare({ line, update, sources, product, previewPaxId }: {
   line: Line; update: (changes: Partial<Line>) => void; sources: Sources; product?: Product
+  previewPaxId?: string | null
 }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -32,7 +33,7 @@ export function Compare({ line, update, sources, product }: {
     setResult(null)
     setMessage('')
     try {
-      setResult(await request({ action: 'compare', sku: line.sku, productId: line.productId, quantity: line.quantity, term: line.term }))
+      setResult(await request({ action: 'compare', sku: line.sku, productId: line.productId, quantity: line.quantity, term: line.term, previewPaxId }))
     } catch (e) { setMessage((e as Error).message) } finally { setBusy(false) }
   }
   return <div className="grid gap-2 text-sm">

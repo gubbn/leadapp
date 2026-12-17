@@ -1,6 +1,7 @@
 export type Lookup = { sku: string; quantity: number; term: number }
 export type Rate = { supplier: string; cost: number; stock: string; detail: string }
 export type SupplierResult = { name: string; rates: Rate[]; warning?: string }
+export type PaxProduct = { id: string; name: string; vendorName: string; sku: string; vendorSku: string }
 type Supplier = { name: string; url: string; token: string }
 type PaxRate = { partnerBuyRate: number; startQuantityRange?: number; endQuantityRange?: number | null; chargeType: string }
 type PaxPlan = {
@@ -38,7 +39,7 @@ export function gatewayRates(value: unknown, name: string, query: Lookup): Rate[
 }
 
 export function suppliers() {
-  const pax = Boolean(process.env.PAX8_CLIENT_ID && process.env.PAX8_CLIENT_SECRET && process.env.PAX8_CURRENCY === 'GBP')
+  const pax = Boolean(process.env.PAX8_CLIENT_ID?.trim() && process.env.PAX8_CLIENT_SECRET?.trim() && process.env.PAX8_CURRENCY?.trim() === 'GBP')
   const gateways: Supplier[] = []
   let warning = ''
   try {
@@ -70,12 +71,31 @@ async function paxToken() {
   if (token && Date.now() < token.expires) return token.value
   const data = await getJSON(paxHost + '/v1/token', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: process.env.PAX8_CLIENT_ID, client_secret: process.env.PAX8_CLIENT_SECRET,
+    body: JSON.stringify({ client_id: process.env.PAX8_CLIENT_ID?.trim(), client_secret: process.env.PAX8_CLIENT_SECRET?.trim(),
       grant_type: 'client_credentials', audience: paxHost }),
   })
   if (!data.access_token || typeof data.access_token !== 'string') throw Error()
   token = { value: data.access_token, expires: Date.now() + (Number(data.expires_in) - 60) * 1000 }
   return token.value
+}
+
+async function paxGet(path: string) {
+  const access = await paxToken()
+  return getJSON(paxHost + '/v1/products' + path, {
+    headers: { Authorization: 'Bearer ' + access, Accept: 'application/json' },
+  })
+}
+
+export async function searchPaxProducts(search: string): Promise<PaxProduct[]> {
+  const params = new URLSearchParams({ search, page: '0', size: '15' })
+  const result = await paxGet('?' + params)
+  if (!Array.isArray(result?.content)) throw Error('Invalid Pax8 response')
+  const text = (value: unknown) => typeof value === 'string' ? value.trim().slice(0, 200) : ''
+  return result.content.slice(0, 15).flatMap((p: Partial<PaxProduct>) => {
+    if (!p?.id || typeof p.id !== 'string' || !text(p.name)) return []
+    return [{ id: p.id.toLowerCase(), name: text(p.name), vendorName: text(p.vendorName),
+      sku: text(p.sku), vendorSku: text(p.vendorSku) }]
+  })
 }
 
 export async function comparePrices(query: Lookup, paxId: string | null) {
@@ -90,9 +110,7 @@ export async function comparePrices(query: Lookup, paxId: string | null) {
     }
   }
   if (paxId && pax) tasks.push(check('Pax8', async () => {
-    const access = await paxToken()
-    const result = await getJSON(paxHost + '/v1/products/' + encodeURIComponent(paxId) + '/pricing',
-      { headers: { Authorization: 'Bearer ' + access, Accept: 'application/json' } })
+    const result = await paxGet('/' + encodeURIComponent(paxId) + '/pricing')
     return paxRates(result.content, paxId, query)
   }))
   if (query.sku) for (const { name, url, token } of gateways) {

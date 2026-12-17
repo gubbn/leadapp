@@ -2,10 +2,10 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronRight, Search, ShieldCheck } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronRight, Plus, Search, ShieldCheck } from 'lucide-react'
 import { money, stale } from '@/lib/quoteBuilder'
-import { type PriceItem } from '@/lib/priceList'
-import { field, type Sources } from '../builder/Assist'
+import { blankProduct, type PriceItem } from '@/lib/priceList'
+import { field, primary, type Sources } from '../builder/Assist'
 import ProductEditor from './ProductEditor'
 
 function display(value: number | null) { return value === null ? '—' : money(value) }
@@ -47,7 +47,7 @@ export default function PriceList({ initial, editable, today, sources }: {
   const words = search.toLowerCase().trim().split(/\s+/)
   const rows = products.filter(groups.find(g => g.name === filter)!.test)
     .filter(p => (!billing || p.term === Number(billing)) && words.every(word =>
-      (p.name + ' ' + p.bundle + ' ' + p.source).toLowerCase().includes(word)))
+      [p.name, p.bundle, p.source || 'Compass', p.paxId ? 'Pax8 ' + p.paxId : ''].join(' ').toLowerCase().includes(word)))
     .sort((a, b) => {
       const x = a[sort], y = b[sort]
       const result = x === y ? 0 : x === null ? -1 : y === null ? 1 : typeof x === 'string' ? x.localeCompare(String(y), 'en-GB') : x - Number(y)
@@ -59,8 +59,13 @@ export default function PriceList({ initial, editable, today, sources }: {
     <div className="mb-6 mt-3 flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-4xl font-black tracking-tight">Price list</h1>
         <p className="mt-2 text-sm text-stone-600">GBP per unit, excluding VAT. Prices are due for review after 90 days.</p></div>
-      <span className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-bold">
-        <ShieldCheck size={16} /> {editable ? 'Editor' : 'View only'}</span>
+      <div className="flex items-center gap-3">
+        <span className="inline-flex items-center gap-2 text-sm font-bold">
+          <ShieldCheck size={16} /> {editable ? 'Editor' : 'View only'}</span>
+        {editable && <button className={primary} onClick={() => { setNotice(''); setSelected(blankProduct()) }}>
+          <Plus size={17} /> Add product
+        </button>}
+      </div>
     </div>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3">
       {groups.map(g => <button key={g.name} onClick={() => setFilter(g.name)} aria-pressed={filter === g.name}
@@ -103,7 +108,7 @@ export default function PriceList({ initial, editable, today, sources }: {
               <button className="text-left text-sm font-bold wrap-anywhere hover:text-red-700">{p.name}</button>
               <div className="mt-0.5 text-xs text-stone-500">
                 <span className="lg:hidden">{p.term === 1 ? 'Once' : p.term + ' mo'} · {display(p.cost)} cost · </span>
-                Row {p.source}{p.paxId && ' · Pax8'}{!p.agent && ' · Manual only'}
+                {p.source ? 'Row ' + p.source : 'Compass'}{p.paxId && ' · Pax8'}{!p.agent && ' · Restricted'}
               </div>
             </td>
             <td className="hidden px-3 lg:table-cell">{p.term === 1 ? 'One-off' : p.term + ' mo'}</td>
@@ -123,9 +128,22 @@ export default function PriceList({ initial, editable, today, sources }: {
     </section>
     {selected && <ProductEditor product={selected} editable={editable} sources={sources}
       close={() => setSelected(null)} saved={updated => {
-        setProducts(current => current.map(item => item.id === updated.id ? updated : item))
-        setNotice(updated.name + (updated.checked ? ' saved and checked.' : ' saved. Price check pending.'))
+        if (!selected.id) {
+          setProducts(current => [updated, ...current])
+          setBilling('')
+          setFilter('All products')
+          setSearch(updated.name)
+          setNotice(updated.name + ' added. ' + (updated.agent ? 'Available to all quote users.' : 'Restricted to pricing staff.'))
+        } else {
+          setProducts(current => current.map(item => item.id === updated.id ? updated : item))
+          setNotice(updated.name + (updated.checked ? ' saved and checked.' : ' saved. Price check pending.'))
+        }
         setSelected(null)
+        if ('BroadcastChannel' in window) {
+          const channel = new BroadcastChannel('compass-price-list')
+          channel.postMessage('changed')
+          channel.close()
+        }
       }} />}
   </div>
 }

@@ -21,6 +21,14 @@ group. If an account belongs to both groups, administrator permissions apply.
 Open **Revenue → Price list** or the price list link in the quote builder.
 Only accounts with pricing access see these links.
 
+### Add a product or service
+
+Editors can choose **Add product** above the list. Enter a unique name and a selling price in GBP excluding VAT. Choose one-off billing or monthly billing on a 12, 24 or 36-month term. Unit cost, uplift and the 36-month offer are optional.
+
+New products are available for all quote users by default. Select **Restrict to pricing staff** before saving a customer-specific rate. Editors can change this setting later on Compass products. Workbook restrictions are controlled by the import. **Add product** leaves the price due for review. **Add & mark checked** records today's date.
+
+The list filters to the new item after creation. Clear the search to see the whole list. A quote builder open in another tab of the same browser refreshes its catalogue when a price is saved. Reopen the builder on another device to see the change. Existing line prices stay as quoted.
+
 ### Password account permissions
 
 The allowlist below grants pricing permissions only for password sessions.
@@ -45,7 +53,7 @@ Search by product name, bundle or original row number. **Check due** includes mi
 
 ### Storing price changes
 
-Docker stores revisions under `private/price-changes/` on the host. Back up that directory with the imported catalogue. The access file, imported prices and change files are excluded from Git and Docker images. Each revision contains a product ID, prices, check date, timestamp and account UUID. Reimporting preserves overrides for unchanged product names. Renaming a product in the workbook creates a new ID.
+Docker stores revisions under `private/price-changes/` on the host. Back up that directory with the imported catalogue. The access file, imported prices and change files are excluded from Git and Docker images. Each revision contains a product ID, prices, check date, timestamp and account UUID. Reimporting preserves overrides for unchanged product names. Renaming a product in the workbook creates a new ID. Compass products store their name, restriction and any Pax8 mapping in the same price revision. Keep their names distinct from future additions to the workbook.
 
 For shared hosting, apply [quote-prices.sql](quote-prices.sql) to the Compass database and configure the server-only `SUPABASE_SERVICE_ROLE_KEY` and `QUOTE_PRICE_STORE=supabase`. The price revision table and view are accessible only through the server. Vercel and deployments using `QUOTE_CATALOGUE_JSON` select database storage by default. Only use `QUOTE_PRICE_STORE=file` on a server with a persistent, private writable directory. Local revisions do not automatically transfer to a hosted database.
 
@@ -71,7 +79,11 @@ The importer checks the product names and row order against the reviewed workboo
 
 ## Supplier comparisons
 
-**Pax8** uses the 23 product IDs embedded in the original catalogue URLs. Configure `PAX8_CLIENT_ID`, `PAX8_CLIENT_SECRET` and `PAX8_CURRENCY=GBP` only after confirming that partner prices are in GBP before VAT. The [partner authentication flow](https://devx.pax8.com/docs/authentication) supplies a server-side token. The [pricing lookup](https://devx.pax8.com/reference/findpricingbyproductid) uses a product ID without a company override. The builder accepts only matching products, billing terms, commitments and per-unit quantity ranges. Tiered, annual-prepaid, usage and flat-charge rates require manual checking.
+**Pax8** uses the 23 product IDs embedded in the original catalogue URLs. In [Pax8 Integrations](https://devx.pax8.com/docs/public-api-details), create an API credential for Compass. In Vercel Production configure `PAX8_CLIENT_ID`, `PAX8_CLIENT_SECRET` and `PAX8_CURRENCY=GBP` only after confirming that partner prices are in GBP before VAT. The [partner authentication flow](https://devx.pax8.com/docs/authentication) supplies a server-side token. Keep both credentials secret and redeploy after configuration.
+
+In the price editor, use **Search Pax8** to [find a product by name, SKU or ID](https://devx.pax8.com/reference/findallproducts). Refine your search if the first 15 results do not include the product you need. Select **Link** to map an item, or **Unlink** to remove a mapping. An empty product name takes the linked name. Review the name and choose the correct billing term. **Compare suppliers** checks cost for one unit in the editor or the selected quantity in a quote. **Use cost** fills the cost field. Review and save to persist changes. No orders are placed.
+
+The [pricing lookup](https://devx.pax8.com/reference/findpricingbyproductid) uses a product ID without a company override. The builder accepts only matching products, billing terms, commitments and per-unit quantity ranges. Tiered, annual-prepaid, usage and flat-charge rates require manual checking.
 
 **Other suppliers** can connect through an HTTPS adapter. Set the private `QUOTE_SUPPLIERS_JSON` to an array of up to eight entries such as `[{"name":"Distributor","url":"https://example.invalid/unit-cost","token":"<secret>"}]`. Enter a common manufacturer SKU in the expanded line. Each configured endpoint receives a bearer-authenticated JSON POST with the SKU, quantity, term (1 means one-off), and GBP currency. Return the same fields plus a numeric unit cost before VAT and optional stock text.
 
@@ -79,4 +91,4 @@ The importer checks the product names and row order against the reviewed workboo
 {"sku":"ABC-001","quantity":5,"term":1,"currency":"GBP","unitCost":425.5,"vatIncluded":false,"stock":"7 available"}
 ```
 
-Use an adapter that maps SKUs and verifies equivalent licensing or hardware specifications. No supplier is contacted until **Compare suppliers** is clicked. A timeout or an unmatched response leaves the quote unchanged. Choose **Use cost** to apply a result.
+Use an adapter that maps SKUs and verifies equivalent licensing or hardware specifications. Price checks start when **Compare suppliers** is clicked. A timeout or an unmatched response leaves the quote unchanged. Choose **Use cost** to apply a result.

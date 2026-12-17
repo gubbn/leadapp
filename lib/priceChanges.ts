@@ -18,9 +18,16 @@ function database() {
 export async function priceChanges(): Promise<PriceRevision[]> {
   const db = database()
   if (db) {
-    const { data, error } = await db.from('current_quote_prices').select('*')
-    if (error) throw Error('Cannot load price changes')
-    return data as PriceRevision[]
+    // A capped result would silently lose Compass products and revert workbook overrides.
+    const rows: PriceRevision[] = []
+    for (;;) {
+      let page = db.from('current_quote_prices').select('*').order('product_id').limit(500)
+      if (rows.length) page = page.gt('product_id', rows[rows.length - 1].product_id)
+      const { data, error } = await page
+      if (error || !data) throw Error('Cannot load price changes')
+      rows.push(...data as PriceRevision[])
+      if (data.length < 500) return rows
+    }
   }
 
   // The Docker bind mount persists private revisions across restarts. Read only

@@ -60,6 +60,13 @@ export default function Builder({ catalogue, today, sources, internal }: {
   const checks = draft.lines.filter(l => stale(l.checked, today)).length
 
   useEffect(() => {
+    if (!('BroadcastChannel' in window)) return
+    const channel = new BroadcastChannel('compass-price-list')
+    channel.onmessage = () => router.refresh()
+    return () => channel.close()
+  }, [router])
+
+  useEffect(() => {
     let current = true
     loadCompanies().then(rows => { if (current) setCompanies(rows) })
       .catch(e => { if (current) setError(e.message) })

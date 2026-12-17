@@ -10,7 +10,7 @@ import * as jose from 'jose'
 const require = createRequire(import.meta.url)
 const { NextRequest } = require('next/server')
 const origin = 'https://compass.example'
-const makeId = n => '00000000-0000-0000-0000-00000000000' + n
+const makeId = n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0')
 const [master, staff, tenant, clientId, oid, users, administrators] = [1,2,3,4,5,6,7].map(makeId)
 const issuer = 'https://login.microsoftonline.com/' + tenant + '/v2.0'
 const signing = await jose.generateKeyPair('RS256')
@@ -348,6 +348,7 @@ test('the quote builder only accepts authorised supplier comparisons', async () 
   let reads = 0
   const comparisons = []
   const { POST } = load('app/api/quotes/builder/route', {
+    '@/lib/priceList': load('lib/priceList'),
     '@/lib/priceAccess': { quoteAccount: async () => ({ canBuild: true, role }) },
     '@/lib/quoteCatalogue': { readCatalogue: async () => {
       reads++
@@ -364,6 +365,9 @@ test('the quote builder only accepts authorised supplier comparisons', async () 
   const query = { sku: 'A', quantity: 2, term: 12 }
   const compare = { action: 'compare', productId: 'test', ...query }
   assert.equal((await post({ action: 'suggest', brief: 'Test' })).status, 400)
+  assert.equal((await post({ ...compare, previewPaxId: 'bad-id' })).status, 400)
+  role = 'viewer'
+  assert.equal((await post({ ...compare, previewPaxId: makeId(57) })).status, 403)
   role = 'none'
   assert.equal((await post(compare)).status, 403)
   assert.equal(reads, 0)
@@ -371,6 +375,103 @@ test('the quote builder only accepts authorised supplier comparisons', async () 
   role = 'editor'
   assert.equal((await post(compare)).status, 200)
   assert.deepEqual(comparisons, [{ query, id: 'supplier-id' }])
+  assert.equal((await post({ ...compare, previewPaxId: makeId(57) })).status, 200)
+  assert.equal(comparisons[1].id, makeId(57))
+  assert.equal(reads, 1)
+})
+
+test('price creators can add shared or restricted products and preserve mappings on later edits', async () => {
+  const list = load('lib/priceList')
+  const prices = { sell: 22, cost: 11, multiplier: 2, offer: null, term: 12 }
+  const base = { rates: { vat: 20 }, products: [{ ...list.blankProduct(), ...prices, id: 'abc', name: 'Existing', source: 2, agent: false }] }
+  const current = new Map()
+  const readCatalogue = async () => list.mergePrices(base, Array.from(current.values()))
+  let role = null
+  const routes = load('app/api/quotes/prices/route', {
+    '@/lib/priceAccess': { quoteAccount: async () => role && { userId: staff, role } },
+    '@/lib/priceList': list, '@/lib/quoteCatalogue': { readCatalogue },
+    '@/lib/quoteActions': { quoteToday: () => '2026-12-17' },
+    '@/lib/priceChanges': { appendPrice: async row => {
+      if (current.get(row.product_id)?.revision >= row.revision) return false
+      current.set(row.product_id, JSON.parse(JSON.stringify(row)))
+      return true
+    } },
+  })
+  const request = (body, method = 'POST', site = 'same-origin') => routes[method](new Request(origin + '/api/quotes/prices', {
+    method, headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': site }, body: JSON.stringify(body),
+  }))
+  const create = { name: '  New   service  ', check: true, prices, paxId: makeId(50), id: 'abc', changed_by: master }
+  assert.equal((await request(create)).status, 401)
+  for (role of ['viewer', 'none']) assert.equal((await request(create)).status, 403)
+  role = 'editor'
+  assert.equal((await request(create, 'POST', 'cross-site')).status, 400)
+  for (const bad of [{ name: ' ' }, { name: 'a'.repeat(201) }, { prices: { ...prices, sell: -5 } },
+    { prices: { ...prices, term: 6 } }, { restricted: 'false' }, { paxId: '../products' }]) {
+    assert.equal((await request({ ...create, ...bad })).status, 400)
+  }
+  assert.equal((await request({ ...create, name: ' EXISTING ' })).status, 409)
+  assert.equal(current.size, 0)
+  const attempts = await Promise.all([request(create), request({ ...create, name: 'New service' })])
+  assert.deepEqual(attempts.map(r => r.status).sort(), [201, 409])
+  const { product } = await attempts.find(r => r.status === 201).json()
+  assert.match(product.id, /^[0-9a-f]{12}$/)
+  assert.equal(product.name, 'New service')
+  assert.equal(product.revision, 1)
+  assert.equal(product.checked, '2026-12-17')
+  assert.equal(current.get(product.id).changed_by, staff)
+  assert.equal((await request({ ...create, name: 'NEW SERVICE' })).status, 409)
+  assert.equal((await request({ ...create, name: 'Private', restricted: true, check: false })).status, 201)
+  const book = await readCatalogue()
+  assert.deepEqual(book.products[1], product)
+  const standard = list.sellingCatalogue(book)
+  assert.deepEqual(standard.products.map(p => p.name), ['New service'])
+  assert.equal(standard.products[0].cost, null)
+  assert.equal(standard.products[0].paxId, null)
+  const edit = { id: product.id, revision: 1, prices: { ...prices, sell: 33 }, restricted: true, check: false }
+  assert.equal((await request(edit, 'PATCH')).status, 200)
+  assert.equal((await request(edit, 'PATCH')).status, 409)
+  const updated = await readCatalogue()
+  assert.equal(updated.products[1].name, product.name)
+  assert.equal(updated.products[1].sell, 33)
+  assert.equal(updated.products[1].checked, null)
+  assert.equal(updated.products[1].paxId, create.paxId)
+  assert.equal(list.sellingCatalogue(updated).products.length, 0)
+  assert.equal((await request({ ...edit, revision: 2, restricted: false, paxId: null }, 'PATCH')).status, 200)
+  assert.equal((await readCatalogue()).products[1].paxId, null)
+  const forged = { ...edit, id: 'abc', revision: 0, restricted: false,
+    prices: { ...prices, custom: { name: 'Other', restricted: false }, agent: true } }
+  assert.equal((await request(forged, 'PATCH')).status, 200)
+  assert.equal((await readCatalogue()).products[0].agent, false)
+  assert.equal((await readCatalogue()).products[0].name, 'Existing')
+})
+
+test('only price editors can search Pax8 and invalid requests stay local', async () => {
+  let role = 'viewer', configured = true
+  const searches = []
+  const { POST } = load('app/api/quotes/prices/pax8/route', {
+    '@/lib/priceAccess': { quoteAccount: async () => ({ role }) },
+    '@/lib/priceList': load('lib/priceList'),
+    '@/lib/quoteSuppliers': {
+      suppliers: () => ({ pax: configured }),
+      searchPaxProducts: async query => {
+        searches.push(query)
+        return [{ id: 'invalid' }, { name: 'Product', id: makeId(77) }]
+      },
+    },
+  })
+  const search = text => POST(new Request(origin + '/api/quotes/prices/pax8', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ search: text }),
+  }))
+  assert.equal((await search('Office')).status, 403)
+  role = 'editor'
+  assert.equal((await search(' ')).status, 400)
+  configured = false
+  assert.equal((await search('Office')).status, 503)
+  assert.deepEqual(searches, [])
+  configured = true
+  const result = await search(' Office ')
+  assert.deepEqual(searches, ['Office'])
+  assert.deepEqual((await result.json()).products, [{ name: 'Product', id: makeId(77) }])
 })
 
 test('the price API accepts an administrator alone and rejects ordinary staff writes', async () => {

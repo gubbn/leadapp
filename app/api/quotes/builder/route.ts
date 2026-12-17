@@ -1,4 +1,5 @@
 import { quoteAccount } from '@/lib/priceAccess'
+import { validPaxId } from '@/lib/priceList'
 import { readCatalogue } from '@/lib/quoteCatalogue'
 import { comparePrices } from '@/lib/quoteSuppliers'
 
@@ -18,8 +19,16 @@ export async function POST(request: Request) {
   const { productId, quantity, term, sku } = body
   if (typeof sku !== 'string' || sku.length > 100 || !Number.isInteger(quantity) ||
     quantity < 1 || quantity > 100000 || ![1, 12, 24, 36].includes(term)) return error('Check SKU, quantity and billing.')
-  const catalogue = await readCatalogue()
-  const id = catalogue?.products.find(p => p.id === productId)?.paxId ?? null
+  // Editors can check a new mapping before saving the product.
+  let id: string | null
+  if (body.previewPaxId !== undefined) {
+    if (account.role !== 'editor') return error('Price editing access required.', 403)
+    if (body.previewPaxId !== null && !validPaxId(body.previewPaxId)) return error('Check the Pax8 product ID.')
+    id = body.previewPaxId
+  } else {
+    const catalogue = await readCatalogue()
+    id = catalogue?.products.find(p => p.id === productId)?.paxId ?? null
+  }
   const results = await comparePrices({ sku: sku.trim(), quantity, term }, id)
   if (!results.length) return error('No configured supplier matches this line. Check the SKU and server configuration.')
   return Response.json({ results, checked: new Date().toISOString() })

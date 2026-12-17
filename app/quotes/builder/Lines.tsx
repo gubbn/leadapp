@@ -75,10 +75,10 @@ export function EditLine({ line, net, profit, product, sources, today, update, r
     </div>
     {open && <div className="grid gap-4 rounded-b-xl border-t border-stone-200 bg-stone-50 p-4">
       {internal && product && <div className="space-y-1 text-xs text-stone-600">
-        <p>Products row {product.source} · {product.checked ? 'Catalogue checked ' + product.checked : 'No catalogue check date'}
+        <p>{product.source ? 'Products row ' + product.source : 'Compass price list'} · {product.checked ? 'Catalogue checked ' + product.checked : 'No catalogue check date'}
           {product.sell !== null && ' · List ' + money(product.sell)}</p>
         {product.bundle && <p>Includes / internal notes · {product.bundle}</p>}
-        {!product.agent && <p className="font-bold text-amber-800">Manual selection only. Confirm customer eligibility.</p>}
+        {!product.agent && <p className="font-bold text-amber-800">Restricted product. Confirm customer eligibility.</p>}
         {product.review && <p className="font-bold text-amber-800">{product.review}</p>}
       </div>}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

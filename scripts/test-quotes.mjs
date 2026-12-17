@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { calculate, customerCopy, newLine, stale, recommendations } from '../lib/quoteBuilder.ts'
-import { comparePrices, gatewayRates, paxRates } from '../lib/quoteSuppliers.ts'
+import { comparePrices, gatewayRates, paxRates, searchPaxProducts, suppliers } from '../lib/quoteSuppliers.ts'
 import { mergePrices, priceError, priceRole, pricesOf, sellingCatalogue } from '../lib/priceList.ts'
 
 const make = (values = {}) => ({ ...newLine(), name: 'Test', pricing: 'fixed', ...values })
@@ -110,10 +110,23 @@ test('mocked API comparison isolates supplier failures and never returns credent
     }
   })
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    if (url.endsWith('/v1/token')) return Response.json({ access_token: 'private-token', expires_in: 86400 })
+    if (url === 'https://api.pax8.com/v1/token') {
+      assert.equal(JSON.parse(init.body).audience, 'https://api.pax8.com')
+      return Response.json({ access_token: 'private-token', expires_in: 86400 })
+    }
+    if (url.startsWith('https://api.pax8.com/v1/products?')) {
+      assert.equal(init.headers.Authorization, 'Bearer private-token')
+      assert.equal(init.redirect, 'error')
+      assert.deepEqual(Object.fromEntries(new URL(url).searchParams), { search: 'Suite & ID', page: '0', size: '15' })
+      return Response.json({ content: [{ id: 'A', name: 'Suite', sku: 'SKU', private: 'private-token' }] })
+    }
     if (url.endsWith('/abc/pricing') && init.headers.Authorization === 'Bearer private-token') return Response.json({ content: [plan] })
     throw Error('private-token')
   })
+  process.env.PAX8_CURRENCY = 'USD'
+  assert.equal(suppliers().pax, false)
+  process.env.PAX8_CURRENCY = 'GBP'
+  assert.deepEqual(await searchPaxProducts('Suite & ID'), [{ id: 'a', name: 'Suite', sku: 'SKU', vendorName: '', vendorSku: '' }])
   const results = await comparePrices(query, 'abc')
   assert.equal(results[0].rates[0].cost, 19)
   assert.ok(results[1].warning)
