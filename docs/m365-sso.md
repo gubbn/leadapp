@@ -179,7 +179,33 @@ project. Test on an isolated project first. Check the public key matches
 and that existing application credentials remain valid before rotating or
 revoking any previous key. Do not revoke a key during initial setup.
 
-## 5. Test and cut over
+## 5. Offer Microsoft 365 alongside passwords
+
+For the staged production rollout, set the exact live HTTPS origin in
+`AUTH_APP_URL`, configure both groups and provide at least one verified
+mapping in `ENTRA_ACCOUNT_MAP`. Keep all credentials, mappings and the
+private signing JWK in the host's Production secrets. Supply JSON as a
+single object without enclosing shell quotes. Use a fresh session secret
+and signing key for production. Never upload the Docker connection file.
+
+Import the signing key as a standby key in the intended Supabase project.
+Keep the current signing key in use and preserve every existing key.
+If a standby key already occupies that slot or a migration is required,
+review the project's key history before making changes. The application's
+signed user token must pass a Data API check before login completes.
+
+Set `AUTH_MODE=m365-optional` last and redeploy. The Microsoft button is
+limited to the configured host and requires a matching public key in the
+project's discovery endpoint. Password access stays available even when
+the Microsoft settings or key publication are incomplete. An emergency
+UUID can be reserved at this stage but is optional. If supplied, exclude
+it from the staff map. Leave the token hook and password provider unchanged.
+
+Test both login methods in separate browsers, including account settings,
+group-based pricing, private drafts and logout. Use `AUTH_MODE=password`
+and redeploy to roll back to password-only access.
+
+## 6. Test and cut over
 
 1. Use preview only in development. It retains existing password access.
    Restart the existing container after changing its server settings. Avoid

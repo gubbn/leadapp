@@ -36,6 +36,7 @@ function LoginContent({ ssoEnabled, microsoft, preview, canCheck, result, linkEm
     sso_provider: 'Compass couldn’t complete the connection to Microsoft 365. Ask your administrator to check the sign-in configuration.',
     sso_database: 'Microsoft sign-in succeeded, but Compass could not connect to the database. Contact your administrator.',
     sso_failed: 'Microsoft 365 sign-in did not complete. Please try again.',
+    sso_account: 'Microsoft verified your identity, but Compass could not verify the linked account. Use Compass password and ask your administrator to check database access.',
     account_mismatch: 'Choose the Microsoft work account that matches your existing Compass login.',
     different_connection: 'This computer is connected to a different Microsoft account. Choose the account you connected, or disconnect it in Compass Settings before switching.',
     group_claim_missing: 'Microsoft sent no groups. In the Compass app registration, add a groups claim to the ID token. If you use assigned groups, check the enterprise app assignments and direct membership.',

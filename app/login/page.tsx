@@ -14,6 +14,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const result = canCheck && (await searchParams).checked === '1'
     ? await readGroupCheck(config, (await cookies()).get(checkCookie)?.value)
     : null
-  return <LoginForm {...getLoginOptions(config, host)} canCheck={canCheck} result={result}
+  return <LoginForm {...await getLoginOptions(config, host)} canCheck={canCheck} result={result}
     linkEmail={connect ? config.localLogin : null} />
 }

@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { getAuthConfig, getAuthOrigin, groupCheckAvailable, localConnection, microsoftAvailable } from '@/lib/authConfig'
+import { getAuthConfig, getAuthOrigin, getLoginOptions, groupCheckAvailable, localConnection } from '@/lib/authConfig'
 import { accountIdFor } from '@/lib/authPolicy'
 import { beginConnection, checkCookie, checkLifetime, cookieOptions, createGroupCheck, createWorkspaceSession, exchangeCode, flowLifetime, linkCookie, sessionCookie, stateCookie, verifyFlow } from '@/lib/entra'
 import { localAccount, localBinding } from '@/lib/previewDatabase'
@@ -33,7 +33,8 @@ export async function GET(request: NextRequest) {
   const flow = await verifyFlow(config, origin, cookie, params.get('state')).catch(() => null)
   if (!flow) return finish('sso_failed')
   const local = localConnection(config)
-  if ((flow.checkOnly || local) ? !groupCheckAvailable(config, request.headers.get('host')) : !microsoftAvailable(config)) {
+  const host = request.headers.get('host')
+  if (flow.checkOnly ? !groupCheckAvailable(config, host) : !(await getLoginOptions(config, host)).microsoft) {
     return finish('sso_unavailable')
   }
   next = flow.next
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
     if ('error' in result) return finish(flow.checkOnly || local ? result.error : 'access_denied')
     const { identity } = result
     if (flow.checkOnly) return finish(undefined, await createGroupCheck(config, identity))
-    const id = local ? config.localUserId : accountIdFor(identity.oid, process.env.ENTRA_ACCOUNT_MAP, config.masterUserId)
+    const id = local ? config.localUserId : accountIdFor(identity.oid, process.env.ENTRA_ACCOUNT_MAP, config.masterUserId, config.optional)
     let binding: string | undefined
     let credentials
     if (local) {
@@ -58,8 +59,10 @@ export async function GET(request: NextRequest) {
         return finish(undefined, undefined, await beginConnection(config, identity, next))
       }
       binding = linked
-    } else if (!id || !await mappedUser(id)) {
+    } else if (!id) {
       return finish('access_denied')
+    } else if (!await mappedUser(id)) {
+      return finish(config.optional ? 'sso_account' : 'access_denied')
     }
     const principal = { ...identity, id, binding }
 

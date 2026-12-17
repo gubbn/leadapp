@@ -33,7 +33,7 @@ function load(path, overrides = {}) {
   return exports
 }
 
-for (const name of ['authPolicy', 'authConfig', 'previewDatabase', 'entra', 'compassDatabase']) {
+for (const name of ['authPolicy', 'compassDatabase', 'authConfig', 'previewDatabase', 'entra']) {
   const mod = load('lib/' + name)
   fixtures['./' + name] = fixtures['@/lib/' + name] = mod
 }
@@ -132,6 +132,62 @@ test('checks Microsoft signatures, tenant, audience, nonce, expiration and overa
   assert.deepEqual(await verify({ groups: undefined, roles: [administrators] }), { error: 'group_claim_missing' })
   assert.deepEqual(await verify({ groups: ['Compass-Administrators'] }), { error: 'group_claim_format' })
   assert.deepEqual(await verify({ groups: [makeId(8)], email: 'master@example.com' }), { error: 'group_check_failed' })
+})
+
+test('optional production sign-in needs a published database key and preserves staff passwords', async t => {
+  const { password, finish, session } = setup({ id: staff })
+  Object.assign(process.env, {
+    AUTH_MODE: 'm365-optional', AUTH_MASTER_USER_ID: '', NEXT_PUBLIC_SUPABASE_URL: 'https://project.example',
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-fixture', SUPABASE_SERVICE_ROLE_KEY: 'admin-fixture',
+  })
+  const host = new URL(origin).host
+  const options = () => config.getLoginOptions(config.getAuthConfig(), host)
+  const pub = { ...await jose.exportJWK(db.publicKey), kid: 'db-test', alg: 'ES256' }
+  let keys = []
+  let idToken = ''
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(url).endsWith('/token')) return Response.json({ id_token: idToken })
+    assert.equal(String(url), 'https://project.example/auth/v1/.well-known/jwks.json')
+    assert.equal(init.headers, undefined)
+    assert.equal(init.body, undefined)
+    return Response.json({ keys })
+  })
+  assert.equal((await password()).status, 200)
+  assert.equal((await flow()).query.get('error'), 'sso_unavailable')
+  keys = [{ ...pub, x: 'different' }]
+  assert.equal((await options()).microsoft, false)
+  keys = [pub]
+  assert.deepEqual(await options(), { microsoft: true, ssoEnabled: false, preview: false })
+  assert.equal((await config.getLoginOptions(config.getAuthConfig(), 'wrong.example')).microsoft, false)
+  assert.equal((await flow(origin, true)).query.get('error'), 'sso_unavailable')
+  for (const [name, value] of [['ENTRA_ACCOUNT_MAP', '{}'], ['AUTH_MASTER_USER_ID', staff],
+    ['AUTH_MASTER_USER_ID', 'invalid'], ['COMPASS_DATABASE_SIGNING_JWK', '{}'], ['SUPABASE_SERVICE_ROLE_KEY', '']]) {
+    const previous = process.env[name]
+    process.env[name] = value
+    assert.equal((await options()).microsoft, false)
+    assert.equal((await password()).status, 200)
+    process.env[name] = previous
+  }
+  const { query, request, page } = await flow()
+  idToken = await identity(query.get('nonce'))
+  const completed = await finish(request())
+  assert.equal(completed.headers.get('location'), origin + page)
+  const cookie = completed.cookies.get(entra.sessionCookie).value
+  const account = await entra.readWorkspaceSession(config.getAuthConfig(), cookie)
+  assert.equal(account.id, staff)
+  assert.equal(account.role, 'editor')
+  assert.equal(account.local, null)
+  assert.equal(session.lookups, 1)
+  assert.equal((await jose.jwtVerify(session.dbToken, db.publicKey)).payload.sub, staff)
+  assert.equal((await password()).status, 200)
+  process.env.ENTRA_ACCOUNT_MAP = JSON.stringify({ [makeId(8)]: staff })
+  assert.equal(await entra.readWorkspaceSession(config.getAuthConfig(), cookie), null)
+  const unmapped = await flow()
+  idToken = await identity(unmapped.query.get('nonce'))
+  assert.equal(new URL((await finish(unmapped.request())).headers.get('location')).searchParams.get('error'), 'access_denied')
+  process.env.AUTH_MODE = 'password'
+  assert.equal((await options()).microsoft, false)
+  assert.equal((await password()).status, 200)
 })
 
 test('workspace login denies a verified but unmapped Microsoft user before a database lookup', async t => {

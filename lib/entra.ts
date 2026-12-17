@@ -163,7 +163,7 @@ export async function readWorkspaceSession(config: AuthConfig, token?: string) {
   try {
     const { oid, sub, groups, exp, binding } = await open(config, 'session', token)
     const local = localConnection(config)
-    const id = local ? config.localUserId : accountIdFor(uuid(oid), process.env.ENTRA_ACCOUNT_MAP, config.masterUserId)
+    const id = local ? config.localUserId : accountIdFor(uuid(oid), process.env.ENTRA_ACCOUNT_MAP, config.masterUserId, config.optional)
     const permissions = entraPermissions(groups, config.groups)
     if (!permissions || !id || id !== sub || !exp) return null
     if (local && (!uuid(binding) || !uuid(oid) || await localBinding(config, uuid(oid)) !== binding)) return null

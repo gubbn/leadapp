@@ -57,8 +57,11 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 For direct Microsoft Entra sign-in, group-based pricing permissions and one
 emergency password account, follow [the SSO setup guide](docs/m365-sso.md).
-Test with `AUTH_MODE=m365-preview` in development before enabling enforcement
-with `AUTH_MODE=m365`. Supabase remains the database and enforces row policies.
+Use `AUTH_MODE=m365-preview` for local development. In production,
+[`AUTH_MODE=m365-optional`](docs/m365-sso.md#5-offer-microsoft-365-alongside-passwords)
+keeps password sign-in available while testing the live Microsoft flow.
+Reserve `AUTH_MODE=m365` for enforcement after testing emergency access.
+Supabase remains the database and enforces row policies.
 
 Campaign automation uses Microsoft Graph to send mail from a Microsoft 365
 mailbox. Add these values to `.env.local` before sending test mail:

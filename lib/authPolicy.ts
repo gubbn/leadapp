@@ -33,18 +33,21 @@ export function entraPermissions(groupIds: unknown, groups: AuthConfig['groups']
 }
 
 // Bind an immutable Entra object ID to an existing Compass account, never by email.
-export function accountIdFor(oid: string, mappings: string | undefined, master: string) {
-  if (!uuid(oid) || !master) return ''
+export function staffLinks(mappings: string | undefined, master: string) {
   try {
     const map = JSON.parse(mappings?.trim() || '{}')
-    if (!map || typeof map !== 'object' || Array.isArray(map)) return ''
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return null
     const entries = Object.entries(map).map(([id, value]) => [uuid(id), uuid(value)])
-    if (entries.some(([id, value]) => !id || !value || value === master)) return ''
+    if (!entries.length || entries.some(([id, value]) => !id || !value || value === master)) return null
     const lookup = new Map(entries.map(([id, value]) => [id, value]))
-    if (lookup.size !== entries.length || new Set(lookup.values()).size !== entries.length) return ''
-    const id = lookup.get(uuid(oid)) ?? ''
-    return id === master ? '' : id
+    if (lookup.size !== entries.length || new Set(lookup.values()).size !== entries.length) return null
+    return lookup
   } catch {
-    return ''
+    return null
   }
+}
+
+export function accountIdFor(oid: string, mappings: string | undefined, master: string, optional = false) {
+  if (!uuid(oid) || (!master && !optional)) return ''
+  return staffLinks(mappings, master)?.get(uuid(oid)) ?? ''
 }
