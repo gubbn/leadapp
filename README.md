@@ -84,8 +84,16 @@ send a controlled test email. Keep the Supabase service role key server-side.
 
 Run [docs/customer-onboarding.sql](docs/customer-onboarding.sql) in the Compass
 Supabase SQL editor after the CRM and [company tags](docs/company-tags.sql)
-scripts. It creates a shared checklist for each customer when onboarding starts.
+scripts, then apply [docs/onboarding-completion.sql](docs/onboarding-completion.sql).
+It creates a shared checklist for each customer when onboarding starts.
 People who can see the company in Compass can see and update its checklist.
+
+Saving a quote as won offers onboarding from both the register and the quote
+record. Continuing converts a lead to a customer after confirmation and opens
+the review screen. **Do this later** keeps the win and leaves the company
+unchanged. Reopen the prompt from the won quote. **Mark onboarding complete**
+records a customer already onboarded elsewhere without any emails or jobs.
+**Undo completion** only removes a manual completion, preserving real checklists.
 
 Configure Microsoft 365 sending and the Supabase service role key as described
 above. Set `NEXT_PUBLIC_APP_URL` to the HTTPS address engineers use for Compass.

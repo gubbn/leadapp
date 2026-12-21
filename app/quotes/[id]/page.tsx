@@ -12,6 +12,7 @@ import { saveQuoteFollowUp } from '../saveQuoteFollowUp'
 import { confirmQuoteDeletion, deleteQuote, loadProfits } from '../quoteRegister'
 import ProfitEditor from '../ProfitEditor'
 import LossReasonDialog from '../LossReasonDialog'
+import WonQuoteDialog from '../WonQuoteDialog'
 import QuoteNurture from './QuoteNurture'
 
 type Company = { id: string; company_name: string }
@@ -52,6 +53,7 @@ export default function QuoteDetailPage() {
   const [success, setSuccess] = useState('')
   const [status, setStatus] = useState('')
   const [askingLoss, setAskingLoss] = useState(false)
+  const [wonId, setWonId] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [lossReason, setLossReason] = useState('')
 
@@ -110,10 +112,14 @@ export default function QuoteDetailPage() {
       updated_at: now.toISOString(),
     }
     const { data, error: saveError } = await supabase.from('quotes').update(payload)
-      .eq('id', quote.id).eq('updated_at', quote.updated_at).select('id').maybeSingle()
+      .eq('id', quote.id).eq('updated_at', quote.updated_at).select('id,status').maybeSingle()
     if (saveError) setError(saveError.code === '23505' ? duplicateQuote : saveError.message)
     else if (!data) setError('This quote has changed. Copy your edits and refresh the page before saving again.')
-    else { setSuccess('Quote updated.'); await load() }
+    else {
+      setSuccess('Quote updated.')
+      if (data.status === 'won' && quote.status !== 'won') setWonId(quote.id)
+      await load()
+    }
     setSaving(false)
   }
 
@@ -147,6 +153,7 @@ export default function QuoteDetailPage() {
 
   return <main className="min-h-screen bg-stone-100 text-stone-900">
     <AppHeader />
+    {wonId === quoteId && <WonQuoteDialog quoteId={quoteId} close={() => setWonId(null)} />}
     <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50"><div className="mx-auto max-w-5xl px-4 py-10"><Link href="/quotes" className="text-sm font-black text-red-600">← Back to quotes</Link><p className="mt-6 text-xs font-black uppercase tracking-[0.18em] text-red-600">Quote record</p><h1 className="mt-2 text-4xl font-black tracking-tight text-stone-950">{quote?.quote_number ?? 'Quote'}</h1>{company ? <Link href={`/companies/${company.id}`} className="mt-3 inline-block text-sm font-bold text-stone-500 hover:text-red-600">{company.company_name}</Link> : null}</div></section>
     <section className="mx-auto max-w-5xl px-4 py-8">
       {error ? <p className="mb-5 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p> : null}
@@ -171,6 +178,10 @@ export default function QuoteDetailPage() {
           </div>}
         </div>
         {profits.notice && <p className="mt-3 text-sm text-amber-800">{profits.notice}</p>}
+        {quote.status === 'won' && <button type="button" onClick={() => setWonId(quote.id)}
+          className="mt-4 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-bold hover:border-red-500">
+          Customer onboarding →
+        </button>}
         <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
           <label className="flex items-center gap-2 text-sm font-black text-stone-900">
             <input type="checkbox" checked={Boolean(quote.follow_up_sent_on)} disabled={saving || !isOpenQuote(quote.status) || quote.follow_up_sent_on === undefined}

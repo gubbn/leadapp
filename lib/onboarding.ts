@@ -6,6 +6,7 @@ export type Customer = { id: string; company_name: string; dnc: boolean | null }
 export type MessageKind = 'welcome' | 'checklist'
 type DeliveryStatus = 'pending' | 'sending' | 'accepted' | 'failed'
 export type Onboarding = {
+  existing_customer?: false
   company_id: string
   contact_id: string | null
   customer_email: string

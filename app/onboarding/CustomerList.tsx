@@ -5,14 +5,14 @@ import { useState } from 'react'
 import { CheckCircle2, ChevronRight, Search } from 'lucide-react'
 import { formatShortDate } from '@/lib/crm'
 
-export type Entry = { id: string; company_name: string; total: number; done: number; target: string }
+export type Entry = { id: string; company_name: string; total: number; done: number; target: string; manualAt?: string }
 
 export default function CustomerList({ entries, selected, today }: {
   entries: Entry[]; selected?: string; today: string
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All customers')
-  const status = (c: Entry) => !c.total ? 'To start' : c.total === c.done ? 'Complete' : 'In progress'
+  const status = (c: Entry) => c.manualAt ? 'Complete' : !c.total ? 'To start' : c.total === c.done ? 'Complete' : 'In progress'
   const visible = entries.filter(c => (filter === 'All customers' || status(c) === filter)
     && c.company_name.toLowerCase().includes(query.trim().toLowerCase()))
   return (
@@ -38,7 +38,7 @@ export default function CustomerList({ entries, selected, today }: {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-stone-950">{c.company_name}</p>
               <p className="mt-1 flex items-center gap-1.5 text-xs text-stone-600">
-                {!c.total ? 'To start' : c.done === c.total
+              {status(c) === 'To start' ? 'To start' : status(c) === 'Complete'
                   ? <span className="flex items-center gap-1 text-emerald-700"><CheckCircle2 size={13} /> Complete</span>
                   : <>{c.done}/{c.total} jobs · <span className={c.target < today ? 'font-bold text-red-700' : ''}>{c.target < today ? 'Overdue' : 'Due'} {formatShortDate(c.target)}</span></>}
               </p>

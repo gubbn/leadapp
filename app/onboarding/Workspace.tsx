@@ -5,7 +5,7 @@ import { CalendarDays, CheckCircle2, ClipboardList, Mail, Plus, Send, Trash2 } f
 import { formatShortDate } from '@/lib/crm'
 import { greeting, initialJobs, initialWelcome, validJobs, welcomeSubject,
   type MessageKind, type Onboarding, type Recipient } from '@/lib/onboarding'
-import { sendOutstanding, setJob, startOnboarding } from './actions'
+import { sendOutstanding, setExistingCustomerComplete, setJob, startOnboarding } from './actions'
 
 type Props = {
   company: string
@@ -19,6 +19,35 @@ type Props = {
 }
 
 const primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50'
+
+export function ExistingCustomer({ company, manualAt }: { company: string; manualAt?: string }) {
+  const [busy, transition] = useTransition()
+  const [error, setError] = useState('')
+  function change() {
+    if (busy || !window.confirm(manualAt
+      ? 'Return this customer to To start? No emails will be sent.'
+      : 'Mark onboarding complete for this customer? This skips the checklist and sends no emails.')) return
+    transition(async () => {
+      try { setError(await setExistingCustomerComplete(company, !manualAt)) }
+      catch { setError('Refresh to check whether the status changed.') }
+    })
+  }
+  return <div className="m-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950 sm:m-7">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 className="flex items-center gap-2 font-bold"><CheckCircle2 size={18} />
+          {manualAt ? 'Onboarding complete' : 'Already onboarded?'}</h3>
+        <p className="mt-1 text-sm">{manualAt ? 'Recorded manually on ' + formatShortDate(manualAt.slice(0, 10)) + '. No emails sent.'
+          : 'Skip setup for an existing customer without sending any emails.'}</p>
+      </div>
+      <button type="button" disabled={busy} onClick={change}
+        className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-bold hover:bg-emerald-100 disabled:opacity-50">
+        {busy ? 'Saving…' : manualAt ? 'Undo completion' : 'Mark onboarding complete'}
+      </button>
+    </div>
+    {error && <p className="mt-2 text-sm text-red-700" role="alert">{error}</p>}
+  </div>
+}
 
 export default function Workspace(props: Props) {
   const [error, setError] = useState('')

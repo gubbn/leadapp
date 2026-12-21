@@ -10,12 +10,15 @@ import { loadCustomer, mailSetup } from '@/lib/onboardingServer'
 import { getSettingsAccount } from '@/lib/userSettingsServer'
 import { warrantyToday } from '@/lib/warrantyImportHelpers'
 import CustomerList, { type Entry } from './CustomerList'
-import Workspace from './Workspace'
+import Workspace, { ExistingCustomer } from './Workspace'
 
 export const metadata: Metadata = { title: 'Customer onboarding' }
 
 type Company = { id: string; company_name: string }
-type Summary = Pick<Onboarding, 'company_id' | 'jobs' | 'completed' | 'target_date'> & { companies: Company }
+type Summary = { company_id: string; companies: Company; completed: number[]; created_at: string } & (
+  { existing_customer: true; jobs: null; target_date: null } |
+  { existing_customer: false; jobs: string[]; target_date: string }
+)
 
 export default async function OnboardingPage({ searchParams }: {
   searchParams: Promise<{ company?: string }>
@@ -36,21 +39,22 @@ export default async function OnboardingPage({ searchParams }: {
   }
   for (let from = 0; ; from += 500) {
     const { data, error } = await db.from('customer_onboarding')
-      .select('company_id,jobs,completed,target_date,companies!inner(id,company_name)')
+      .select('company_id,jobs,completed,target_date,existing_customer,created_at,companies!inner(id,company_name)')
       .order('company_id').range(from, from + 499).returns<Summary[]>()
     if (error) {
-      problem = ['PGRST205', '42P01'].includes(error.code)
-        ? 'Apply docs/customer-onboarding.sql in Compass Supabase to enable shared checklists.'
+      problem = ['PGRST205', '42P01', '42703'].includes(error.code)
+        ? 'Apply docs/customer-onboarding.sql and docs/onboarding-completion.sql to enable onboarding.'
         : 'Could not load onboarding records. Refresh to try again.'
       break
     }
     for (const plan of data) customers.set(plan.company_id, {
-      ...plan.companies, total: plan.jobs.length, done: plan.completed.length, target: plan.target_date,
+      ...plan.companies, total: plan.jobs?.length ?? 0, done: plan.completed.length, target: plan.target_date ?? '',
+      manualAt: plan.existing_customer ? plan.created_at : undefined,
     })
     if (data.length < 500) break
   }
   const entries = [...customers.values()].sort((a, b) => {
-    const rank = (c: Entry) => !c.total ? 1 : c.total === c.done ? 2 : 0
+    const rank = (c: Entry) => c.manualAt ? 2 : !c.total ? 1 : c.total === c.done ? 2 : 0
     return rank(a) - rank(b) || a.target.localeCompare(b.target) || a.company_name.localeCompare(b.company_name)
   })
   const selected = requested ? customers.get(uuid(requested)) : entries[0]
@@ -60,8 +64,8 @@ export default async function OnboardingPage({ searchParams }: {
   const now = new Date()
   const today = warrantyToday(now)
   const plan = selected?.total ? (await db.from('customer_onboarding').select()
-    .eq('company_id', selected.id).maybeSingle<Onboarding>()).data : null
-  const customer = selected && !selected.total ? await loadCustomer(db, selected.id) : null
+    .eq('company_id', selected.id).eq('existing_customer', false).maybeSingle<Onboarding>()).data : null
+  const customer = selected && !selected.total && !selected.manualAt ? await loadCustomer(db, selected.id) : null
 
   return (
     <>
@@ -90,11 +94,16 @@ export default async function OnboardingPage({ searchParams }: {
                     Company record <ArrowUpRight size={15} />
                   </Link>
                 </div>
-                {plan || customer ? (
+                {selected.manualAt ? (
+                  <ExistingCustomer key={selected.id} company={selected.id} manualAt={selected.manualAt} />
+                ) : plan || customer ? (
+                  <>
+                  {!plan && !problem && <ExistingCustomer key={selected.id + '-existing'} company={selected.id} />}
                   <Workspace key={selected.id} company={selected.id} contacts={customer?.contacts ?? []}
                     blocked={!!customer?.dnc} engineers={engineers} today={today} plan={plan}
                     states={plan ? { welcome: deliveryState(plan, 'welcome', now.getTime()), checklist: deliveryState(plan, 'checklist', now.getTime()) } : null}
                     canSend={!problem && !missing.length} />
+                  </>
                 ) : <p className="p-6">Could not load this record. Refresh to try again.</p>}
               </>
             ) : (

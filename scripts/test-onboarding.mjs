@@ -55,10 +55,13 @@ function fixture() {
             welcome_attempted_at: null, checklist_attempted_at: null }
           return { data: { ...plan } }
         },
+        delete() { this.removing = true; return this },
         maybeSingle() {
-          const record = table === 'companies' ? row : plan
+          if (insert) return this.single()
+          const record = table === 'companies' ? row : table === 'quotes' ? mock.quote : plan
           if (!record || Object.keys(filters).some(key => record[key] !== filters[key])) return { data: null }
           if (patch) Object.assign(record, patch)
+          if (this.removing) plan = undefined
           return { data: { ...record } }
         },
       }
@@ -110,11 +113,43 @@ test('only live Compass defaults to the approved inbox and explicit lists take p
   assert.equal(sent.length, 0)
 })
 
+test('reviewing a won quote is read-only until the right customer is confirmed', async () => {
+  const f = fixture()
+  Object.assign(f.row, { relationship_status: 'lead', updated_at: 'stamp' })
+  f.quote = { id: contact, company_id: company, status: 'issued' }
+  assert.ok((await f.reviewWonQuote(contact)).error)
+  f.quote.status = 'won'
+  assert.equal((await f.reviewWonQuote(contact)).needsCustomer, true)
+  assert.ok((await f.reviewWonQuote(contact, contact)).error)
+  assert.equal(f.row.relationship_status, 'lead')
+  assert.equal((await f.reviewWonQuote(contact, company)).needsCustomer, false)
+  assert.equal(f.row.relationship_status, 'customer')
+  assert.equal(f.plan(), undefined)
+  assert.equal(f.sent.length, 0)
+})
+
+test('existing customers can be marked complete and restored without mail or a contact', async () => {
+  const f = fixture()
+  f.quote = { id: contact, company_id: company, status: 'won' }
+  f.row.dnc = true
+  assert.equal(await f.setExistingCustomerComplete(company, true), '')
+  assert.equal((await f.reviewWonQuote(contact)).status, 'complete')
+  assert.ok(await f.sendOutstanding(company, 'welcome', null))
+  assert.ok(await f.sendOutstanding(company, 'checklist', null))
+  assert.equal(await f.setExistingCustomerComplete(company, false), '')
+  assert.equal(f.plan(), undefined)
+  f.account = null
+  assert.match(await f.setExistingCustomerComplete(company, true), /session/)
+  assert.equal(f.sent.length, 0)
+})
+
 test('start saves once and sends two distinct, escaped messages with a staff-only link', async () => {
   const f = fixture()
   assert.deepEqual(f.server.mailSetup().engineers, [engineer])
   assert.equal(await f.startOnboarding(f.form), '')
   assert.match(await f.startOnboarding(f.form), /already exists/)
+  assert.ok(await f.setExistingCustomerComplete(company, true))
+  assert.ok(await f.setExistingCustomerComplete(company, false))
   assert.deepEqual(f.sent.map(mail => mail.to), [recipient, engineer])
   assert.match(f.sent[0].html, /Hi Al &amp; Co/)
   assert.match(f.sent[0].html, /Welcome &lt;b&gt;aboard/)

@@ -12,6 +12,7 @@ import { confirmQuoteDeletion, deleteQuote, loadProfits, recordQuote } from './q
 import ProfitEditor, { ProfitField } from './ProfitEditor'
 import QuoteNumber from './QuoteNumber'
 import LossReasonDialog from './LossReasonDialog'
+import WonQuoteDialog from './WonQuoteDialog'
 
 type Company = { id: string; company_name: string }
 type Contact = { id: string; first_name: string | null; last_name: string | null; company_id: string | null }
@@ -50,6 +51,7 @@ export default function QuotesPage() {
   const [error, setError] = useState('')
   const [savingId, setSavingId] = useState<string | null>(null)
   const [losing, setLosing] = useState<Quote | null>(null)
+  const [wonId, setWonId] = useState<string | null>(null)
   const today = quoteToday()
 
   const load = useCallback(async () => {
@@ -141,6 +143,7 @@ export default function QuotesPage() {
       .from('quotes')
       .update(update)
       .eq('id', quote.id)
+      .eq('status', quote.status)
       .select(trackChase ? `status,chase_due_date,${QUOTE_ACTION_COLUMNS}` : 'status,chase_due_date')
       .single<Partial<Quote>>()
 
@@ -150,6 +153,7 @@ export default function QuotesPage() {
       setQuotes((current) => current.map((item) => item.id === quote.id
         ? { ...item, ...data }
         : item))
+      if (data.status === 'won' && quote.status !== 'won') setWonId(quote.id)
       if (quote.status === 'won' || status === 'won') setWonValues(await loadWonQuoteValues())
     }
     setSavingId(null)
@@ -170,6 +174,7 @@ export default function QuotesPage() {
 
   return <main className="min-h-screen bg-stone-100 text-stone-900"><AppHeader />
     {losing && <LossReasonDialog number={losing.quote_number} cancel={() => setLosing(null)} confirm={markLost} />}
+    {wonId && <WonQuoteDialog quoteId={wonId} close={() => setWonId(null)} />}
     <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50"><div className="mx-auto max-w-7xl px-4 py-9"><div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Quote tracker</p><h1 className="mt-4 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Every quote has a next chase.</h1><p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Track commercial value, the customer contact and the five-working-day follow-up.</p></div><div className="flex flex-wrap items-center gap-3"><Link href="/quotes/builder" className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-red-700">Build a quote</Link><button onClick={() => setShowForm(true)} className="rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-bold">Record existing quote</button></div></div></div></section>
     <section className="mx-auto max-w-7xl px-4 py-8">
       {error ? <p className="mb-6 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p> : null}
