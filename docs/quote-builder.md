@@ -85,7 +85,7 @@ Choose a company and an active contact. You can also link an opportunity. Search
 
 After issuing through your usual channel, **Record as issued** creates a tracker entry with the one-off and monthly ex-VAT amounts, itemised customer text and normal five-business-day follow-up. It does not email a customer or place an order.
 
-The builder saves quantities, effective selling prices, costs and terms alongside the quote in private storage. For users without cost access, Compass looks up eligible product costs privately at issue. Missing costs stay blank. After a win, administrators can open **View revenue** to review the products and complete missing costs in **Customers → Revenue & margins**. Revenue edits leave the issued quote unchanged.
+The builder saves quantities, effective selling prices, costs and terms alongside the quote in private storage. For users without cost access, Compass looks up eligible product costs privately at issue. Missing costs stay blank. After a win, administrators can open **View revenue** to review the products and complete missing costs under **Revenue & margins** on the company profile. Revenue edits leave the issued quote unchanged.
 
 ### Add items to an existing quote
 
@@ -104,14 +104,14 @@ the details manually or use either search option.
 Review the quantity, unit cost and unit selling price excluding VAT, billing
 and optional end date. Use **Save product** for each item. A missing cost
 leaves profit unknown until an admin supplies it. You can use the same
-search options in **Customers → Revenue & margins**.
+search options under **Revenue & margins** on each customer profile.
 
 These lines update the same revenue schedule as builder items. Compare
 the one-off and monthly charges against the original totals. Saving an
 item leaves the original totals, notes and profit forecast unchanged.
 Mark the quote won to start billing. Changes to an already won quote
-affect all its linked months, including past months. Use **Customers →
-Revenue & margins** to change an individual start date or record services
+affect all its linked months, including past months. Use the customer's
+**Revenue & margins** panel to change an individual start date or record services
 that have no quote. Avoid entering a charge in both places.
 
 ### Numbering and deletion

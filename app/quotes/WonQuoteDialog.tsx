@@ -62,7 +62,7 @@ export default function WonQuoteDialog({ quoteId, close }: { quoteId: string; cl
       <p role="status">{revenue}</p>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-bold text-red-700">
         <Link className="hover:underline" href={'/quotes/' + quoteId + '#products'} onClick={close}>Quote products →</Link>
-        <Link className="hover:underline" href={'/customers?quote=' + quoteId + '&company=' + (review?.id ?? '') + '#revenue'}>View revenue →</Link>
+        {review?.id && <Link className="hover:underline" href={'/companies/' + review.id + '?quote=' + quoteId + '#revenue'}>View revenue →</Link>}
       </div>
     </div>}
     <div className="mt-5 flex flex-wrap justify-end gap-3 text-sm font-bold">

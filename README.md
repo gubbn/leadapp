@@ -116,13 +116,14 @@ already installed, apply only step 7.
 Apply the database change before deploying the app. Configure the server-only
 `SUPABASE_SERVICE_ROLE_KEY` for the [quote builder](docs/quote-builder.md)
 and customer revenue actions. Microsoft 365
-administrators can open **Customers → Revenue & margins**. Enter a product or
+administrators can select a customer in **Customers** and open **Revenue &
+margins** on their company profile. Enter a product or
 service, quantity, unit cost and unit charge excluding VAT, frequency and first
 billing month. Use **Add product or service** for services the customer
 already has. The optional end date includes the final billing month. End the existing line and
 add a new one for a price change to preserve earlier months.
 
-Select the customer, then use **Quote price list** to search current products
+Use **Quote price list** to search current products
 or **Previous quotes** to copy a saved line from that customer's quotes.
 For **Quotes without products**, follow **Add products** to open the original
 quote in a new tab. After saving the items, use **Refresh quotes**. You can
@@ -141,6 +142,22 @@ Totals include monthly items, annual renewals in their billing month, and
 one-off items in the selected month. They represent your schedule of charges
 and costs. Gross margin divides total gross profit by total charges. An em
 dash indicates no positive charges or a missing cost.
+
+**Customer value** is visible to Microsoft 365 administrators on the customer
+cards and profile. It adds the scheduled selling prices excluding VAT for the
+current London billing month and the next 11 months. It includes renewals,
+one-offs, credits and won quote lines. Enter priced contract and support
+charges as services. An end date on its own contributes no charge. The
+directory total covers the customers in the directory.
+
+Open **Customers → Customer dashboard** for monthly charges, direct spend,
+gross profit and overall gross margin. These totals also include won quote
+items awaiting customer conversion. Follow missing cost links to complete
+the figures. The expiry list defaults to the next 90 days from today,
+independently of the selected billing month. Use **Edit details** on a
+customer profile for the main contract end date. Set individual end dates
+under **Revenue & margins** for services, products and support. The contract
+date field is part of [sales-workflows.sql](docs/sales-workflows.sql).
 
 Quotes issued from the builder save the quoted items privately. Marking a
 quote **Won** shows **Approved** beside its number and includes its items in

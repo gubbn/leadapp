@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
 import ApprovedQuoteBadge from '@/app/components/ApprovedQuoteBadge'
+import Revenue from '@/app/customers/Revenue'
 import CompanyLookupLinks from '@/app/components/CompanyLookupLinks'
 import ContactEmailField from '@/app/components/ContactEmailField'
 import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
@@ -35,6 +36,7 @@ type DbRow = Record<string, unknown>
 type CompanyRow = DbRow & {
   id: string
   account_notes?: string | null
+  customer_contract_end?: string | null
 }
 
 type ContactRow = DbRow & {
@@ -101,6 +103,14 @@ export default function CompanyDetailPage() {
     return getRelationshipStatus(contacts, campaignHistory)
   }, [company, contacts, campaignHistory])
   const isInternalCompany = hasInternalCompanyTag(company?.tags)
+  const customer = relationshipStatus === 'customer'
+  const hasWin = quotes.some(quote => quote.status === 'won')
+
+  useEffect(() => {
+    if (!loading && company?.id === companyId && window.location.hash === '#company-details') {
+      document.getElementById('company-details')?.scrollIntoView()
+    }
+  }, [company?.id, companyId, loading])
 
   const stats = useMemo(() => {
     const selected = campaignHistory.length
@@ -307,8 +317,8 @@ export default function CompanyDetailPage() {
 
       <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50">
         <div className="mx-auto max-w-7xl px-4 py-10">
-          <Link href="/companies" className="text-sm font-bold text-red-600">
-            ← Back to companies
+          <Link href={customer ? '/customers' : '/companies'} className="text-sm font-bold text-red-600">
+            {customer ? '← Back to customers' : '← Back to companies'}
           </Link>
 
           <div className="mt-6 max-w-4xl">
@@ -383,8 +393,11 @@ export default function CompanyDetailPage() {
               />
             </div>
 
+            {company.id === companyId && (customer || hasWin || window.location.hash === '#revenue') &&
+              <Revenue key={company.id + relationshipStatus} companyId={company.id} />}
+
             <div className="mt-6 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-              <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+              <section id="company-details" className="scroll-mt-24 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <h2 className="text-xl font-black text-stone-950">
@@ -425,6 +438,7 @@ export default function CompanyDetailPage() {
                   <DetailItem label="Size band" value={getCompanySizeBand(company)} />
                   <DetailItem label="Domain" value={getCompanyDomain(company)} isLink />
                   <DetailItem label="Last contact" value={formatDate(getCompanyLastContactDate(company))} />
+                  {customer && <DetailItem label="Contract end" value={formatDate(company.customer_contract_end ?? '')} />}
                   <DetailItem label="Created" value={formatDate(getCompanyCreatedAt(company))} />
                   <DetailItem label="Internal IT team" value={hasInternalItTeamTag(company.tags) ? 'Yes' : 'No'} />
                   <DetailItem label="DNC" value={getCompanyDnc(company) ? 'Yes' : 'No'} />
@@ -1268,6 +1282,7 @@ function CompanyDetailsEditor({
     sizeBand: getCompanySizeBand(company),
     domain: getCompanyDomain(company),
     lastContactDate: toDateInput(getCompanyLastContactDate(company)),
+    contractEnd: company.customer_contract_end ?? '',
     tags: companyTagsToInput(company.tags),
     internalItTeam: hasInternalItTeamTag(company.tags),
     relationshipStatus: (hasCustomerCompanyTag(company.tags) ? 'customer' : getManualRelationshipStatus(company) ?? '') as RelationshipStatus | '',
@@ -1293,6 +1308,8 @@ function CompanyDetailsEditor({
       size_band: draft.sizeBand.trim() || null,
       domain: draft.domain.trim() || null,
       last_contact_date: draft.lastContactDate || null,
+      ...(draft.relationshipStatus === 'customer' && draft.contractEnd !== (company.customer_contract_end ?? '')
+        ? { customer_contract_end: draft.contractEnd || null } : {}),
       tags: setInternalItTeamTag(
         parseCompanyTags(draft.tags).filter((tag) => tag !== '#customer'),
         draft.internalItTeam,
@@ -1389,6 +1406,10 @@ function CompanyDetailsEditor({
             <span className="mb-1.5 block text-xs font-black uppercase tracking-wide text-stone-500">Last contact</span>
             <input type="date" value={draft.lastContactDate} onChange={(event) => update('lastContactDate', event.target.value)} className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm font-semibold outline-none focus:border-red-500 focus:ring-4 focus:ring-red-50" />
           </label>
+          {draft.relationshipStatus === 'customer' && <label className="block">
+            <span className="mb-1.5 block text-xs font-black uppercase tracking-wide text-stone-500">Contract end date</span>
+            <input type="date" value={draft.contractEnd} onChange={(event) => update('contractEnd', event.target.value)} className="form-input" />
+          </label>}
           <EditorCheckbox checked={draft.dnc} onChange={(value) => update('dnc', value)} title="Do not contact" description="Exclude this company from outreach." />
           <EditorCheckbox checked={draft.internalItTeam} onChange={(value) => update('internalItTeam', value)} title="Internal IT team" description="This company has its own internal IT staff." />
           <EditorCheckbox checked={hasInternalCompanyTag(draft.tags)}
@@ -2129,6 +2150,7 @@ function companyChangeSummary(
     sizeBand: string
     domain: string
     lastContactDate: string
+    contractEnd: string
     tags: string
     internalItTeam: boolean
     relationshipStatus: RelationshipStatus | ''
@@ -2149,6 +2171,7 @@ function companyChangeSummary(
     ['Internal IT team', hasInternalItTeamTag(company.tags), draft.internalItTeam],
     ['Relationship', getManualRelationshipStatus(company) ?? 'prospect', draft.relationshipStatus],
     ['Last contact', toDateInput(getCompanyLastContactDate(company)), draft.lastContactDate],
+    ['Contract end', String(company.customer_contract_end ?? ''), draft.relationshipStatus === 'customer' ? draft.contractEnd : String(company.customer_contract_end ?? '')],
     ['DNC', getCompanyDnc(company), draft.dnc],
   ]
 

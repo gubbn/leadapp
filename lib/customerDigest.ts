@@ -52,7 +52,7 @@ export function buildCustomerDigest(items: CustomerDigestItems, start: string, e
     details: row.product_name,
     date: row.expiry_date,
     status: row.expiry_date === start ? 'Ends today' : 'Ends this week',
-    href: appUrl && new URL('/customers?company=' + encodeURIComponent(row.company_id) + '#revenue', appUrl).href,
+    href: appUrl && new URL('/companies/' + encodeURIComponent(row.company_id) + '?item=' + encodeURIComponent(row.id) + '#revenue', appUrl).href,
   }))
   const productSection = adminExpiries === undefined ? '' :
     `<h2 style="font-size:18px">Products and subscriptions expiring this week</h2>

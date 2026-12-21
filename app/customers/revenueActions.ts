@@ -3,7 +3,9 @@
 import { randomUUID } from 'node:crypto'
 import { uuid } from '@/lib/authPolicy'
 import { customerCompanyFilter } from '@/lib/companyTags'
-import { effectiveEndDate, revenueFields, type RevenueLine } from '@/lib/customerRevenue'
+import { effectiveEndDate, revenueFields, revenueOverview, scheduledValues, type RevenueCustomer, type RevenueLine } from '@/lib/customerRevenue'
+import { warrantyToday } from '@/lib/warrantyImportHelpers'
+import { revalidatePath } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
 import { getSettingsAccount } from '@/lib/userSettingsServer'
 
@@ -16,15 +18,18 @@ type VisibleQuote = { id: string; company_id: string; companies: { company_name:
 
 // Include wins even if the user postponed converting a lead to a customer.
 // Require both quote and company visibility before reading their private lines.
-async function wonLines(account: Account, admin: Admin, quoteId?: string) {
+async function wonLines(account: Account, admin: Admin, { quoteId, companyId }: { quoteId?: string; companyId?: string }) {
   const lines: RevenueLine[] = []
   for (let offset = 0; ; offset += 100) {
     let query = account.supabase.from('quotes').select('id,company_id,companies!inner(company_name)').eq('status', 'won')
     if (quoteId) query = query.eq('id', quoteId)
+    if (companyId) query = query.eq('company_id', companyId)
     const quotes = await query.order('id').range(offset, offset + 99).returns<VisibleQuote[]>()
     if (quotes.error || (quoteId && !quotes.data.length)) return null
     if (!quotes.data.length) break
-    const visible = new Map(quotes.data.map(q => [q.id, q]))
+    const visible = new Map(quotes.data.filter(q => (!companyId || q.company_id === companyId) && (!quoteId || q.id === quoteId))
+      .map(q => [q.id, q]))
+    if (!visible.size) break
     for (let page = 0; ; page += 500) {
       const result = await admin.from('won_quote_revenue').select(columns + ',quote_id,quote_number')
         .in('quote_id', [...visible.keys()]).order('id').range(page, page + 499).returns<RevenueLine[]>()
@@ -44,38 +49,67 @@ export async function wonRevenueNotice(quoteId: string) {
   const account = await getSettingsAccount()
   if (account?.direct?.administrator !== true || !uuid(quoteId)) return null
   const admin = createSupabaseAdminClient()
-  const lines = admin && await wonLines(account, admin, quoteId)
-  if (!lines) return 'Check this quote in Customers → Revenue & margins.'
+  const lines = admin && await wonLines(account, admin, { quoteId })
+  if (!lines) return 'Check Revenue & margins on the company profile.'
   if (!lines.length) return 'No linked revenue yet. Add products and services on the quote record.'
   const count = lines.length === 1 ? '1 item is' : lines.length + ' items are'
   const missing = lines.some(line => line.cost_pence === null)
-  return count + ' in Customers → Revenue & margins.' + (missing ? ' Enter missing costs to see profit.' : '')
+  return count + ' in Revenue & margins on the company profile.' + (missing ? ' Enter missing costs to see profit.' : '')
 }
 
-export async function customerRevenue(): Promise<{ lines: RevenueLine[]; error?: string } | null> {
-  const account = await getSettingsAccount()
-  if (account?.direct?.administrator !== true) return null
+// Only aggregate views read multiple customers. Keep this helper private to the server.
+async function loadRevenue(account: Account, companyId?: string) {
   const admin = createSupabaseAdminClient()
-  if (!admin) return { lines: [], error: unavailable }
+  if (!admin) return null
+  const customers: RevenueCustomer[] = []
   const lines: RevenueLine[] = []
   // Only retrieve a customer's private data after verifying company visibility.
   for (let offset = 0; ; offset += 100) {
-    const companies = await account.supabase.from('companies').select('id').or(customerCompanyFilter)
-      .order('id').range(offset, offset + 99)
-    if (companies.error) return { lines: [], error: unavailable }
+    let query = account.supabase.from('companies').select('id,company_name,customer_contract_end').or(customerCompanyFilter)
+    if (companyId) query = query.eq('id', companyId)
+    const companies = await query.order('id').range(offset, offset + 99)
+    if (companies.error) return null
     if (!companies.data.length) break
+    const visible = companies.data.filter(c => !companyId || c.id === companyId)
+    if (!visible.length) break
+    customers.push(...visible)
+    const ids = new Set(visible.map(c => c.id))
     for (let page = 0; ; page += 500) {
-      const result = await admin.from('customer_revenue').select(columns).in('company_id', companies.data.map(c => c.id))
+      const result = await admin.from('customer_revenue').select(columns).in('company_id', [...ids])
         .order('id').range(page, page + 499).returns<RevenueLine[]>()
-      if (result.error) return { lines: [], error: unavailable }
-      lines.push(...result.data)
+      if (result.error) return null
+      lines.push(...result.data.filter(line => ids.has(line.company_id)))
       if (result.data.length < 500) break
     }
     if (companies.data.length < 100) break
   }
-  const quoted = await wonLines(account, admin)
-  if (!quoted) return { lines: [], error: unavailable }
-  return { lines: lines.concat(quoted) }
+  const quoted = await wonLines(account, admin, { companyId })
+  return quoted && { customers, lines: lines.concat(quoted) }
+}
+
+export async function customerRevenue(id: string): Promise<{ lines: RevenueLine[]; canAdd: boolean; error?: string } | null> {
+  const companyId = uuid(id)
+  if (!companyId) return null
+  const account = await getSettingsAccount()
+  if (account?.direct?.administrator !== true) return null
+  const data = await loadRevenue(account, companyId)
+  if (!data) return { lines: [], canAdd: false, error: unavailable }
+  return { lines: data.lines, canAdd: data.customers.length === 1 }
+}
+
+export async function customerDashboard(month: string) {
+  if (typeof month !== 'string' || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)) return null
+  const account = await getSettingsAccount()
+  if (account?.direct?.administrator !== true) return null
+  const data = await loadRevenue(account)
+  return data ? revenueOverview(data.customers, data.lines, month) : { error: unavailable }
+}
+
+export async function customerValues() {
+  const account = await getSettingsAccount()
+  if (account?.direct?.administrator !== true) return null
+  const data = await loadRevenue(account)
+  return data ? scheduledValues(data.customers, data.lines, warrantyToday().slice(0, 7)) : { error: unavailable }
 }
 
 export async function changeRevenue(companyId: string, form: FormData, id?: string, revision?: string, remove = false, quoteId?: string) {
@@ -111,5 +145,7 @@ export async function changeRevenue(companyId: string, form: FormData, id?: stri
   const result = await query.select('id').maybeSingle()
   if (result.error) return 'Could not save this entry. Check your connection and try again.'
   if (!result.data) return 'Someone else changed this record. Refresh before trying again.'
+  revalidatePath('/customers')
+  revalidatePath('/customers/dashboard')
   return ''
 }

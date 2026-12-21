@@ -17,6 +17,11 @@ function load(file, modules = {}) {
 }
 const maths = load('lib/customerRevenue', { './quoteBuilder': load('lib/quoteBuilder') })
 const choices = load('lib/productChoices')
+const revenueModules = {
+  '@/lib/customerRevenue': maths, '@/lib/companyTags': { customerCompanyFilter: 'customer' },
+  '@/lib/warrantyImportHelpers': { warrantyToday: () => '2026-12-21' },
+  'next/cache': { revalidatePath: () => {} },
+}
 const id = n => '00000000-0000-4000-8000-00000000000' + n
 const company = id(1), alex = id(2), sam = id(3)
 function form(values = {}) {
@@ -184,7 +189,7 @@ test('editing an existing quote requires a visible company, current status, admi
   })
   const account = { direct: null, user: { id: alex }, supabase: publicDb }
   const api = load('app/quotes/[id]/productActions', {
-    '@/lib/customerRevenue': maths, '@/lib/authPolicy': load('lib/authPolicy'),
+    ...revenueModules, '@/lib/authPolicy': load('lib/authPolicy'),
     '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
     '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => privateDb },
   })
@@ -315,7 +320,7 @@ function fixture() {
     },
   }
   const modules = {
-    '@/lib/customerRevenue': maths, '@/lib/companyTags': { customerCompanyFilter: 'customer' },
+    ...revenueModules,
     '@/lib/authPolicy': load('lib/authPolicy'), '@/lib/marketingImportHelpers': { isValidEmail: value => value.includes('@') },
     '@/lib/userSettingsServer': { getSettingsAccount: async () => account.user ? account : null },
     '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => { adminCalls++; return admin } },
@@ -328,7 +333,9 @@ test('financial actions require a Microsoft admin and a visible customer', async
   const f = fixture()
   for (const direct of [null, { administrator: false }]) {
     f.account.direct = direct
-    assert.equal(await f.customerRevenue(), null)
+    assert.equal(await f.customerRevenue(company), null)
+    assert.equal(await f.customerDashboard('2026-12'), null)
+    assert.equal(await f.customerValues(), null)
     assert.equal(await f.wonRevenueNotice(id(5)), null)
     assert.match(await f.changeRevenue(company, form(), id(5), id(6), false, id(7)), /Administrator/)
     assert.match(await f.changeRevenue(company, form()), /Administrator/)
@@ -336,7 +343,10 @@ test('financial actions require a Microsoft admin and a visible customer', async
   }
   assert.equal(f.adminCalls(), 0)
   f.account.direct = { administrator: true }
-  assert.deepEqual(await f.customerRevenue(), { lines: [] })
+  assert.equal(await f.customerRevenue(), null)
+  assert.equal(await f.customerRevenue('bad'), null)
+  assert.equal(await f.customerDashboard('2026-13'), null)
+  assert.deepEqual(await f.customerRevenue(company), { lines: [], canAdd: false })
   assert.match(await f.changeRevenue(company, form()), /no longer available/)
 })
 test('won lines require a visible quote and company, even during deferred onboarding', async () => {
@@ -367,16 +377,90 @@ test('won lines require a visible quote and company, even during deferred onboar
     }
   } }
   const api = load('app/customers/revenueActions', {
-    '@/lib/customerRevenue': maths, '@/lib/companyTags': { customerCompanyFilter: 'customer' },
+    ...revenueModules,
     '@/lib/authPolicy': load('lib/authPolicy'), '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
     '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => admin },
   })
-  assert.deepEqual((await api.customerRevenue()).lines, [{ ...line, company_name: 'Sample Ltd' }])
+  assert.deepEqual(await api.customerRevenue(company), { lines: [{ ...line, company_name: 'Sample Ltd' }], canAdd: false })
   assert.match(await api.wonRevenueNotice(quote.id), /1 item.*missing costs/)
   visible = false
-  assert.deepEqual(await api.customerRevenue(), { lines: [] })
+  assert.deepEqual(await api.customerRevenue(company), { lines: [], canAdd: false })
   assert.match(await api.changeRevenue(company, form(), line.id, id(7), false, quote.id), /no longer/)
   assert.equal(reads, 2)
+})
+
+test('customer value counts twelve billing months, exact quantities, annual renewals and one-offs only when scheduled', () => {
+  const accounts = [company, alex, sam].map(id => ({ id }))
+  const ongoing = { company_id: company, cycle: 'monthly', first_month: '2026-01-01', quantity: 3, price_pence: 1000.5, cost_pence: null }
+  const once = { ...ongoing, quantity: 1, price_pence: 4100, cycle: 'one-off' }
+  const lines = [
+    ongoing,
+    { ...ongoing, first_month: '2027-09-01', last_month: '2027-10-01' },
+    { ...once, first_month: '2026-11-01' }, { ...once, first_month: '2026-12-01' },
+    { ...once, first_month: '2027-11-01' }, { ...once, first_month: '2027-12-01' },
+    { ...once, company_id: alex, cycle: 'annual', first_month: '2025-02-01' },
+    { ...once, company_id: alex, cycle: 'annual', last_month: '2026-12-01' },
+    { ...once, company_id: alex, first_month: '2027-02-01', price_pence: -300 },
+    { ...ongoing, company_id: id(9) },
+  ]
+  const values = maths.scheduledValues(accounts, lines, '2026-12')
+  assert.deepEqual(values, { first: '2026-12', last: '2027-11',
+    byCustomer: { [company]: 3002 * 14 + 8200, [alex]: 3800, [sam]: 0 }, total: 3002 * 14 + 12000 })
+})
+
+test('dashboard weights margin by charges, includes contract and item expiries and flags missing costs', () => {
+  const accounts = [{ id: company, company_name: 'A', customer_contract_end: '2028-02-27' },
+    { id: sam, company_name: 'B', customer_contract_end: null }]
+  const support = { id: id(4), company_id: company, name: 'Support', cycle: 'monthly', first_month: '2026-10-01',
+    last_month: '2028-02-01', quantity: 1, price_pence: 9000, cost_pence: 8000 }
+  const product = { ...support, id: id(5), name: 'Laptop', company_id: sam, cycle: 'one-off', last_month: null,
+    end_date: '2027-01-15', price_pence: 1000, cost_pence: 0 }
+  const deferred = { ...support, id: id(6), company_id: alex, company_name: 'Deferred', first_month: '2027-01-01',
+    cost_pence: null, last_month: null, quote_id: id(7) }
+  const rows = [support, product, deferred]
+  const overview = maths.revenueOverview(accounts, rows, '2026-10')
+  assert.deepEqual(overview.total, { charge: 10000, cost: 8000, profit: 2000, margin: '20.0%' })
+  assert.equal(overview.billedCompanies, 2)
+  assert.deepEqual(overview.missingCosts, [])
+  assert.deepEqual(overview.expiries.map(row => [row.company, row.name, row.end]), [
+    ['B', 'Laptop', '2027-01-15'], ['A', 'Customer contract', '2028-02-27'], ['A', 'Support', '2028-02-29'],
+  ])
+  const later = maths.revenueOverview(accounts, rows, '2027-01')
+  assert.deepEqual(later.total, { charge: 18000, cost: null, profit: null, margin: '—' })
+  assert.deepEqual(later.missingCosts, [{ id: alex, name: 'Deferred' }])
+})
+
+test('profile reads are scoped on the server and the customer directory receives only scheduled values', async () => {
+  const client = fetch => createClient('https://fixture.invalid', 'test', { global: { fetch }, auth: { persistSession: false } })
+  const companies = [{ id: company, company_name: 'One' }, { id: sam, company_name: 'Two' }]
+  const line = { id: id(7), company_id: company, name: 'Support', first_month: '2026-12-01',
+    cycle: 'monthly', quantity: 1, price_pence: 2000, cost_pence: 1000 }
+  const won = { ...line, cycle: 'one-off', id: id(8), quote_id: id(6) }
+  let scope = company
+  const visible = client(async input => {
+    const url = new URL(input)
+    const quote = url.pathname.endsWith('/quotes')
+    assert.equal(url.searchParams.get(quote ? 'company_id' : 'id'), scope ? 'eq.' + scope : null)
+    if (!quote) return Response.json(companies)
+    assert.equal(url.searchParams.get('status'), 'eq.won')
+    return Response.json([{ id: id(6), company_id: company, companies: companies[0] }])
+  })
+  const admin = client(async input => {
+    const url = new URL(input)
+    if (url.pathname.endsWith('/won_quote_revenue')) return Response.json([won, { ...won, company_id: sam }])
+    assert.equal(url.searchParams.get('company_id'), 'in.(' + (scope || [company, sam].join(',')) + ')')
+    return Response.json([line, { ...line, id: id(9), company_id: sam }])
+  })
+  const api = load('app/customers/revenueActions', { ...revenueModules, '@/lib/authPolicy': load('lib/authPolicy'),
+    '@/lib/userSettingsServer': { getSettingsAccount: async () => ({ direct: { administrator: true }, supabase: visible }) },
+    '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => admin },
+  })
+  assert.deepEqual(await api.customerRevenue(company), { canAdd: true, lines: [line, { ...won, company_name: 'One' }] })
+  scope = ''
+  assert.deepEqual(await api.customerValues(), { first: '2026-12', last: '2027-11', byCustomer: { [company]: 26000, [sam]: 24000 }, total: 50000 })
+  const dashboard = await api.customerDashboard('2026-12')
+  assert.equal(dashboard.total.charge, 6000)
+  assert.equal('lines' in dashboard, false)
 })
 
 test('staff can opt out the sender alone and stale exports are rechecked', async () => {

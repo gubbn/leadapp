@@ -120,3 +120,59 @@ export function revenueTotals(lines: RevenueLine[], month: string) {
   }
   return profitability(cost, charge)
 }
+
+export type RevenueCustomer = { id: string; company_name: string; customer_contract_end: string | null }
+export function scheduledValues(customers: Pick<RevenueCustomer, 'id'>[], lines: RevenueLine[], first: string) {
+  const start = new Date(first + '-01T00:00:00Z')
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const date = new Date(start)
+    date.setUTCMonth(date.getUTCMonth() + i)
+    return date.toISOString().slice(0, 7)
+  })
+  const values = new Map(customers.map(customer => [customer.id, 0]))
+  let total = 0
+  for (const line of lines) {
+    const current = values.get(line.company_id)
+    if (current === undefined) continue
+    const occurrences = months.filter(month => billed(line, month)).length
+    const value = occurrences * extendedPence(line.price_pence / 100, line.quantity)
+    values.set(line.company_id, current + value)
+    total += value
+  }
+  return { first, last: months[11], byCustomer: Object.fromEntries(values), total }
+}
+
+export type CustomerExpiry = {
+  companyId: string
+  company: string
+  itemId?: string
+  name: string
+  end: string
+}
+
+// The dashboard needs aggregate finances and renewal links, never the underlying price list.
+export function revenueOverview(customers: RevenueCustomer[], lines: RevenueLine[], month: string) {
+  const names = new Map(customers.map(c => [c.id, c.company_name]))
+  const expiries: CustomerExpiry[] = []
+  const incomplete = new Map<string, string>()
+  const billing = new Set<string>()
+  for (const customer of customers) {
+    if (customer.customer_contract_end) expiries.push({
+      companyId: customer.id, company: customer.company_name, name: 'Customer contract', end: customer.customer_contract_end,
+    })
+  }
+  for (const line of lines) {
+    // A won quote can start billing before its lead completes onboarding.
+    const company = names.get(line.company_id) ?? line.company_name ?? 'Unnamed company'
+    const end = effectiveEndDate(line)
+    if (end) expiries.push({ companyId: line.company_id, company, itemId: line.id, name: line.name, end })
+    if (!billed(line, month)) continue
+    billing.add(line.company_id)
+    if (line.cost_pence === null) incomplete.set(line.company_id, company)
+  }
+  expiries.sort((a, b) => a.end.localeCompare(b.end) || a.company.localeCompare(b.company) || a.name.localeCompare(b.name))
+  return {
+    total: revenueTotals(lines, month), billedCompanies: billing.size, expiries,
+    missingCosts: Array.from(incomplete, ([id, name]) => ({ id, name })),
+  }
+}

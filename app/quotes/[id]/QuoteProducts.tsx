@@ -33,7 +33,7 @@ export default function QuoteProducts({ quote, disabled }: { quote: Quote; disab
   const dialog = useRef<HTMLDialogElement>(null)
   const row = editing === 'add' ? null : editing
   const won = status === 'won'
-  const revenue = '/customers?company=' + company_id + (won && products?.length ? '&quote=' + id : '') + '#revenue'
+  const revenue = '/companies/' + company_id + (won && products?.length ? '?quote=' + id : '') + '#revenue'
 
   useEffect(() => {
     let current = true

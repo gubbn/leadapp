@@ -419,7 +419,7 @@ function WeeklyWarrantySection({ warranties, count, loadError, products }: {
           : !products.rows.length ? <p className="mt-3 text-sm text-stone-600">No products or subscriptions expire this week.</p>
           : <ul className="mt-1 max-h-72 divide-y divide-stone-100 overflow-auto">
             {products.rows.map(item => <li key={item.id}>
-              <Link href={'/customers?company=' + item.company_id + '#revenue'} className="flex items-start justify-between gap-3 py-3 hover:text-red-700">
+              <Link href={'/companies/' + item.company_id + '?item=' + item.id + '#revenue'} className="flex items-start justify-between gap-3 py-3 hover:text-red-700">
                 <span className="min-w-0 wrap-anywhere text-sm font-black">{item.customer_name}
                   <span className="mt-1 block text-xs font-normal text-stone-600">{item.product_name}</span>
                 </span>

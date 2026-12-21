@@ -1,6 +1,7 @@
 'use server'
 
 import { randomUUID } from 'node:crypto'
+import { revalidatePath } from 'next/cache'
 import { uuid } from '@/lib/authPolicy'
 import { quoteProductFields, type QuoteProduct } from '@/lib/customerRevenue'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
@@ -51,6 +52,8 @@ export async function changeQuoteProduct(quote: QuoteRef, change: Change, form: 
     const result = await table.delete().eq('quote_id', quote.id).eq('id', change.id).eq('revision', change.revision)
       .select('id').maybeSingle()
     if (result.error || !result.data) return { error: result.error ? unavailable : stale }
+    revalidatePath('/customers')
+    revalidatePath('/customers/dashboard')
     return { product: null }
   }
 
@@ -77,5 +80,9 @@ export async function changeQuoteProduct(quote: QuoteRef, change: Change, form: 
   const scoped = adding ? query : fields.schedule ? query.is('first_month', null) : query.not('first_month', 'is', null)
   const result = await scoped.select(columns).maybeSingle<QuoteProduct>()
   if (result.error && result.error.code !== '23505') return { error: unavailable }
+  if (result.data) {
+    revalidatePath('/customers')
+    revalidatePath('/customers/dashboard')
+  }
   return result.data ? { product: result.data } : { error: stale }
 }

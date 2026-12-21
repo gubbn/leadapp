@@ -92,6 +92,7 @@ test('only the weekly admin digest has product reminders, escaped labels and dat
   assert.match(admin, /A &amp; B/)
   assert.match(admin, /27 Dec 2026/)
   assert.match(admin, /Today only/)
+  assert.ok(admin.includes('/companies/' + company + '?item=' + sample.id + '#revenue'))
   assert.doesNotMatch(admin, /Old product|Next week product/)
   for (const html of [digest('daily', rows), digest('weekly')]) {
     assert.doesNotMatch(html,/Products and subscriptions|Support|Today only/)
