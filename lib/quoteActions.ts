@@ -23,6 +23,79 @@ export function isOpenQuote(status: string) {
   return OPEN_QUOTE_STATUSES.some((openStatus) => openStatus === status)
 }
 
+export function appendLossReason(notes: string | null, reason: string, today = quoteToday()) {
+  const text = reason.trim()
+  if (!text) return notes
+  const entry = `Lost on ${today.split('-').reverse().join('/')} — ${text}`
+  return notes?.trim() ? notes.trimEnd() + '\n\n' + entry : entry
+}
+
+// Issued references take precedence over personal drafts. References arrive
+// newest first, but a backdated or manually entered number mustn't rewind a run.
+export function nextQuoteNumber(references: string[]) {
+  let code = ''
+  let highest = BigInt(-1)
+  let width = 3
+  for (const reference of references) {
+    const match = /^(.*\D)(\d+)$/.exec(reference.trim())
+    if (!match) continue
+    const [, prefix, digits] = match
+    if (!code) code = prefix
+    if (prefix !== code) continue
+    const number = BigInt(digits)
+    if (number > highest) {
+      highest = number
+      width = Math.max(3, digits.length)
+    }
+  }
+  if (!code) return ''
+  const next = code + String(highest + BigInt(1)).padStart(width, '0')
+  return next.length <= 100 ? next : ''
+}
+
+export const duplicateQuote = 'That quote number has already been used. Check the next number or enter a different code.'
+
+export type NewQuote = {
+  company_id: string
+  contact_id: string
+  deal_id?: string
+  quote_number: string
+  issued_on: string
+  chase_due_date: string
+  one_off_value: number
+  subscription_value: number
+  notes: string | null
+}
+
+export type QuoteProfits = Record<string, number | null>
+export const profitError = 'Enter a profit in pounds with up to two decimal places, or leave it blank.'
+
+// Blank means unknown. A real zero or a projected loss is meaningful.
+export function parseProfit(input: unknown) {
+  if (typeof input !== 'string') return undefined
+  const value = input.trim()
+  if (!value) return null
+  if (!/^-?(?:\d{1,10}(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) return undefined
+  return Number(value)
+}
+
+export function profitTotals(quotes: { id: string; status: string }[], amounts: QuoteProfits) {
+  let forecast = 0
+  let won = 0
+  let missing = 0
+  for (const { id, status } of quotes) {
+    if (!isOpenQuote(status) && status !== 'won') continue
+    if (amounts[id] == null) {
+      missing++
+      continue
+    }
+    const pennies = Math.round(amounts[id] * 100)
+    if (status === 'won') won += pennies
+    else forecast += pennies
+  }
+  return { forecast: forecast / 100, won: won / 100, missing }
+}
+
 export function isMissingQuoteActionColumns(error: { code: string; message: string } | null) {
   return error?.code === '42703' && QUOTE_ACTION_COLUMNS.split(',').some((column) => error.message.includes(column))
 }

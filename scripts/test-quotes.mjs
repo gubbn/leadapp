@@ -4,6 +4,49 @@ import test from 'node:test'
 import { calculate, customerCopy, newLine, readyToIssue, stale, recommendations, termsSnapshot } from '../lib/quoteBuilder.ts'
 import { comparePrices, gatewayRates, paxRates, searchPaxProducts, suppliers } from '../lib/quoteSuppliers.ts'
 import { mergePrices, priceError, priceRole, pricesOf, sellingCatalogue } from '../lib/priceList.ts'
+import { appendLossReason, nextQuoteNumber, parseProfit, profitTotals } from '../lib/quoteActions.ts'
+
+test('a dated loss reason is appended to the quote notes without replacing their contents', () => {
+  const notes = '2 × licences\n\nTerms and conditions\nExisting wording'
+  assert.equal(appendLossReason(notes, '  Over budget  ', '2026-12-21'), notes + '\n\nLost on 21/12/2026 — Over budget')
+  assert.equal(appendLossReason(null, 'Went elsewhere', '2026-12-21'), 'Lost on 21/12/2026 — Went elsewhere')
+  assert.equal(appendLossReason(notes, '  '), notes)
+  assert.equal(appendLossReason(null, ''), null)
+})
+
+test('quote numbers retain customer code, padding and highest used suffix across manual entries', () => {
+  assert.equal(nextQuoteNumber([]), '')
+  assert.equal(nextQuoteNumber(['Existing', '001']), '')
+  assert.equal(nextQuoteNumber(['Cust001']), 'Cust002')
+  assert.equal(nextQuoteNumber(['Cust009', 'Cust002', 'Cust015', 'Other081']), 'Cust016')
+  assert.equal(nextQuoteNumber(['old', 'C-0099']), 'C-0100')
+  assert.equal(nextQuoteNumber(['A999']), 'A1000')
+  assert.equal(nextQuoteNumber(['Q2-3']), 'Q2-004')
+  assert.equal(nextQuoteNumber(['  C009  ', 'C008']), 'C010')
+  assert.equal(nextQuoteNumber(['C9999999999999999']), 'C10000000000000000')
+  assert.equal(nextQuoteNumber(['x'.repeat(97) + '999']), '')
+})
+
+test('forecasts support losses and distinguish zero from missing or invalid values', () => {
+  assert.equal(parseProfit('  '), null)
+  assert.equal(parseProfit('0.00'), 0)
+  assert.equal(parseProfit('-13.65'), -13.65)
+  assert.equal(parseProfit('9999999999.99'), 9999999999.99)
+  for (const invalid of [false, null, {}, Infinity, 'NaN', '1e2', '123.001', '10000000000']) {
+    assert.equal(parseProfit(invalid), undefined)
+  }
+})
+
+test('profit follows live outcomes without double counting closed, missing or deleted quotes', () => {
+  const quotes = ['issued', 'chased', 'won', 'lost', 'withdrawn', 'abandoned', 'issued', 'won']
+    .map((status, i) => ({ id: String(i), status }))
+  const amounts = { 0: 0.1, 1: 0.2, 2: -4.01, 3: 2, 4: 3, 5: 4, 6: 0, 7: null, deleted: 20 }
+  assert.deepEqual(profitTotals(quotes, amounts), { forecast: 0.3, won: -4.01, missing: 1 })
+  quotes[0].status = 'won'
+  assert.deepEqual(profitTotals(quotes, amounts), { forecast: 0.2, won: -3.91, missing: 1 })
+  quotes[0].status = 'lost'
+  assert.deepEqual(profitTotals(quotes, amounts), { forecast: 0.2, won: -4.01, missing: 1 })
+})
 
 const make = (values = {}) => ({ ...newLine(), name: 'Test', pricing: 'fixed', ...values })
 const draft = (...lines) => ({ reference: 'Q-001', date: '2026-12-16', vat: 20, message: '', lines })

@@ -9,7 +9,8 @@ Open **Revenue → Quote builder** or choose **Build a quote** on the Quotes pag
 3. For a hosted deployment, provide the **minified** JSON as the server-only `QUOTE_CATALOGUE_JSON` secret or mount the file privately at runtime. The environment value takes precedence. Do not prefix it with `NEXT_PUBLIC_`, put it in `public/`, paste it into chat or commit it. Import again and refresh that secret when the price book changes.
 4. Apply [quote-builder.sql](quote-builder.sql) once in the Compass Supabase database after the usual CRM schema. It adds a private working table and ownership policy. If unavailable, manual quoting and printing still work. The existing quotes table is unchanged.
 5. Apply [quote-terms.sql](quote-terms.sql) once for hosted terms. It creates an empty shared library with row level security and no direct browser access. The application server checks the signed-in user before reading or changing variants. Local development uses the ignored `private/quote-terms/` directory unless `QUOTE_PRICE_STORE=supabase` is explicitly set.
-6. Configure any integrations below on the server and restart or redeploy Compass. Run `npm run test:quotes` and `npm run test:auth`. The original model spot checks run when the local catalogue exists.
+6. Run [quote-tracking.sql](quote-tracking.sql) after [quotes.sql](quotes.sql) in the Compass Supabase SQL editor. This copies existing quote numbers into the numbering history and creates private profit storage. Configure `SUPABASE_SERVICE_ROLE_KEY` on the server for profit tracking. Without the script, numbering uses the current register and can reuse deleted numbers.
+7. Configure any integrations below on the server and restart or redeploy Compass. Run `npm run test:quotes` and `npm run test:auth`. The original model spot checks run when the local catalogue exists.
 
 ## Restricted price list
 
@@ -77,11 +78,29 @@ The customer preview and PDF automatically show the Fixing IT logo at the top. P
 
 ## Quote workflow
 
-Choose a company and an active contact, add a unique reference and select an optional opportunity. Search for a product, choose a shortcut for hardware, installation or freight, or add a custom line. Expand a line to see the source row, bundle, cost, price method, stock and customer note. The catalogue contains customer-specific rates. Check eligibility, billing and any old or missing price checks before issuing.
+Choose a company and an active contact. You can also link an opportunity. Search for a product, choose a shortcut for hardware, installation or freight, or add a custom line. Expand a line to see the source row, bundle, cost, price method, stock and customer note. The catalogue contains customer-specific rates. Check eligibility, billing and any old or missing price checks before issuing.
 
 **Save draft** keeps a snapshot including internal costs. Use **My drafts** to reopen one. Saving again updates that draft and checks for concurrent edits. **Customer preview** contains only the named customer, terms, selling prices, notes explicitly marked for customers and VAT breakdown. Use **Print / Save PDF** there. Review the print preview and turn off browser headers and footers if needed.
 
-After issuing through your usual channel, **Record as issued** creates a tracker entry with the one-off and monthly ex-VAT amounts, itemised customer text and normal five-business-day follow-up. It does not email a customer or place an order. Saved working drafts stay separate, so use a new reference when preparing a revision. The existing register enforces unique quote numbers.
+After issuing through your usual channel, **Record as issued** creates a tracker entry with the one-off and monthly ex-VAT amounts, itemised customer text and normal five-business-day follow-up. It does not email a customer or place an order.
+
+### Numbering and deletion
+
+Enter the first full number for a customer or lead, for example **Cust001** for Custard. The builder and **Record existing quote** then suggest **Cust002**, **Cust003** and so on when you select that company. Compass uses the most recently issued code with a numeric suffix and continues after the highest number for that code. You can edit the suggestion for an external quote.
+
+Your saved drafts also count towards your suggestions. Reopening a draft keeps its original number. Choose **Use next** for a revision or if a colleague has already issued that number. Check the new number before printing again. A number is reserved for everyone only when recorded.
+
+Choose the bin beside a quote in **Quotes and chases** or open it and choose **Delete quote**. Check the customer and number before confirming. Deletion permanently removes the record, follow-ups, nurture history and any profit amount. Its number stays reserved. **Delete draft** in the builder removes only the selected private draft.
+
+### Record a lost quote
+
+Select **lost** in the register or the quote record. Enter an optional reason and choose **Mark as lost** in the register. In the quote record, choose **Apply to quote**, then **Save quote**. Compass adds the dated reason at the end of Notes. Cancel the prompt to keep the previous status.
+
+### Profit forecasts
+
+Sign in with Microsoft 365 as a member of **Compass-Administrators**. The builder pre-fills **Profit forecast (£)** with first-bill profit, covering one-off charges and one month of subscriptions, excluding VAT and less their costs. Missing costs leave the field blank. You can override the amount or choose **Use calculated profit**. The forecast is saved when you record the quote. A manual override is separate from the working draft and never appears in the customer preview, PDF or shared notes.
+
+Enter a forecast when recording an existing quote, or select the amount or **Add profit** in the register or quote record. Blank means unknown. Zero and negative values are accepted. **Forecasted profit** totals issued and chased quotes. **Won profit** totals all wins, using the saved amount. Lost, withdrawn and abandoned quotes contribute to neither total. Showing closed quotes does not change the totals.
 
 ## Price model conventions
 

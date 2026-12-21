@@ -1,7 +1,7 @@
 import { OPEN_QUOTE_STATUSES, quoteFollowUpUpdate } from '@/lib/quoteActions'
 import { supabase } from '@/lib/supabaseClient'
 
-const followUpFields = 'follow_up_sent_on,chase_due_date,status'
+const followUpFields = 'follow_up_sent_on,chase_due_date,status,updated_at'
 
 export async function saveQuoteFollowUp(id: string, sentOn: string | null, checked: boolean) {
   const update = supabase.from('quotes')

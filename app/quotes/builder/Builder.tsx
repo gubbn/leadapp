@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ListFilter, Plus, Save, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, ListFilter, Plus, Save, ShoppingBag, Trash2 } from 'lucide-react'
 import AppHeader from '@/app/components/AppHeader'
 import { supabase } from '@/lib/supabaseClient'
-import { addBusinessDays } from '@/lib/quoteActions'
+import { addBusinessDays, parseProfit, profitError } from '@/lib/quoteActions'
+import QuoteNumber from '../QuoteNumber'
+import { recordQuote } from '../quoteRegister'
 import { calculate, customerCopy, newLine, readyToIssue, recommendations, stale, unitPrice, type Catalogue, type Draft, type Line } from '@/lib/quoteBuilder'
 import { field, label, primary, secondary, type Sources } from './Assist'
 import { EditLine, numeric, Picker } from './Lines'
@@ -34,8 +36,8 @@ async function loadCompanies() {
   }
 }
 
-export default function Builder({ catalogue, today, sources, internal }: {
-  catalogue: Catalogue | null; today: string; sources: Sources; internal: boolean
+export default function Builder({ catalogue, today, sources, internal, canManageProfit }: {
+  catalogue: Catalogue | null; today: string; sources: Sources; internal: boolean; canManageProfit: boolean
 }) {
   const router = useRouter()
   const { products, rates } = catalogue ?? emptyCatalogue
@@ -51,11 +53,14 @@ export default function Builder({ catalogue, today, sources, internal }: {
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [profitOverride, setProfitOverride] = useState<string>()
   const company = companies.find(c => c.id === draft.company)
   const people = contacts.filter(c => c.company_id === draft.company)
   const opportunities = deals.filter(d => d.company_id === draft.company)
   const contact = people.find(c => c.id === draft.contact)
   const totals = calculate(draft)
+  const calculatedProfit = totals.errors.length || totals.first.profit === null ? '' : (totals.first.profit / 100).toFixed(2)
+  const profit = canManageProfit ? profitOverride ?? calculatedProfit : ''
   const copy = customerCopy(draft, totals)
   const extra = recommendations(draft.lines, products)
   const checks = draft.lines.filter(l => stale(l.checked, today)).length
@@ -110,6 +115,7 @@ export default function Builder({ catalogue, today, sources, internal }: {
 
   function open(next: Saved | null) {
     if (dirty && !window.confirm('Discard unsaved changes?')) return
+    setProfitOverride(undefined)
     setSaved(next)
     const content = next?.content ?? blank
     setDraft(internal ? content : { ...content, lines: content.lines.map(line => ({
@@ -118,6 +124,23 @@ export default function Builder({ catalogue, today, sources, internal }: {
     })) })
     setDirty(false)
     setError('')
+  }
+
+  async function deleteDraft() {
+    if (!saved || busy || !window.confirm(`Delete draft ${saved.content.reference || 'without a number'} and discard any unsaved changes? Issued quotes will stay in the register.`)) return
+    setBusy(true)
+    setError('')
+    try {
+      const { data, error } = await supabase.from('quote_drafts').delete()
+        .eq('id', saved.id).eq('updated_at', saved.updated_at).select('id').maybeSingle()
+      if (error) throw Error(error.message)
+      if (!data) throw Error('This draft changed elsewhere. Reload the page before deleting it.')
+      setDrafts(current => current.filter(d => d.id !== saved.id))
+      setDraft(blank)
+      setProfitOverride(undefined)
+      setSaved(null)
+      setDirty(false)
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
   function add(line: Line) {
@@ -153,15 +176,14 @@ export default function Builder({ catalogue, today, sources, internal }: {
     setBusy(true)
     setError('')
     try {
-      const { data, error } = await supabase.from('quotes').insert({
+      const id = await recordQuote({
         company_id: company.id, contact_id: contact.id, ...(draft.deal ? { deal_id: draft.deal } : {}),
         quote_number: copy.reference, issued_on: copy.date, chase_due_date: addBusinessDays(copy.date, 5),
         one_off_value: totals.once.net / 100, subscription_value: totals.monthly.net / 100,
         notes: trackerNotes(copy),
-      }).select('id').single()
-      if (error) throw Error(error.code === '23505' ? 'That quote number is already recorded.' : error.message)
+      }, profit)
       setDirty(false)
-      router.push('/quotes/' + data.id)
+      router.push('/quotes/' + id)
     } catch (e) { setError((e as Error).message); setBusy(false) }
   }
 
@@ -191,6 +213,7 @@ export default function Builder({ catalogue, today, sources, internal }: {
             <option value="">My drafts ({drafts.length})</option>
             {drafts.map(d => <option key={d.id} value={d.id}>{d.content.reference || 'Draft'} · {companies.find(c => c.id === d.content.company)?.company_name ?? d.updated_at.slice(0, 10)}</option>)}
           </select>
+          {saved && <button className={secondary + ' text-red-700!'} disabled={busy} onClick={deleteDraft}><Trash2 size={15} /> Delete draft</button>}
           <button className={secondary} disabled={busy} onClick={() => open(null)}><Plus size={15} /> New</button>
           <button className={primary} disabled={!!draftWarning || busy || !dirty} onClick={save}><Save size={15} /> {busy ? 'Saving…' : saved && !dirty ? 'Saved' : 'Save draft'}</button>
         </div>
@@ -204,7 +227,10 @@ export default function Builder({ catalogue, today, sources, internal }: {
             <h2 className="text-lg font-bold">Quote details</h2>
             <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-6">
               <label className={label + ' col-span-2 sm:col-span-3'}>Customer
-                <select className={field} value={draft.company} onChange={e => change({ company: e.target.value, contact: '', deal: '' })}>
+                <select className={field} value={draft.company} onChange={e => {
+                  setProfitOverride(undefined)
+                  change({ company: e.target.value, contact: '', deal: '', reference: '' })
+                }}>
                   <option value="">Choose a company</option>
                   {companies.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
                 </select></label>
@@ -213,8 +239,10 @@ export default function Builder({ catalogue, today, sources, internal }: {
                   <option value="">Choose a contact</option>
                   {people.map(c => <option key={c.id} value={c.id}>{contactName(c)}</option>)}
                 </select></label>
-              <label className={label + ' sm:col-span-2'}>Quote number
-                <input className={field} maxLength={100} value={draft.reference} placeholder="Reference" onChange={e => change({ reference: e.target.value })} /></label>
+              <div className={label + ' col-span-2'}>
+                <QuoteNumber key={draft.company} companyId={draft.company} className={field} value={draft.reference}
+                  change={reference => change({ reference })} />
+              </div>
               <label className={label + ' sm:col-span-2'}>Issue date
                 <input className={field} type="date" value={draft.date} onChange={e => change({ date: e.target.value })} /></label>
               <label className={label + ' sm:col-span-2'}>VAT (%)
@@ -249,7 +277,12 @@ export default function Builder({ catalogue, today, sources, internal }: {
           </section>
           <Terms value={draft.terms} choose={terms => change({ terms })} />
         </fieldset>
-        <Summary internal={internal} totals={totals} checks={checks} preview={() => { setPreview(true); setError(''); window.scrollTo(0, 0) }} />
+        <Summary internal={internal} totals={totals} checks={checks}
+          forecast={canManageProfit ? { value: profit, manual: profitOverride !== undefined, change: setProfitOverride } : undefined}
+          preview={() => {
+            if (parseProfit(profit) === undefined) { setError(profitError); window.scrollTo(0, 0); return }
+            setPreview(true); setError(''); window.scrollTo(0, 0)
+          }} />
       </div>
     </div>
     </main>

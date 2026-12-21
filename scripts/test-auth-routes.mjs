@@ -336,11 +336,81 @@ test('Microsoft pricing access follows the administrator group even when the pas
     './userSettingsServer': { getSettingsAccount: async () => account },
     './priceList': { priceRole: () => 'editor' },
   })
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'none', canBuild: false, canDelete: false, canManageTerms: false })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'none', canBuild: false, canDelete: false, canManageTerms: false, canManageProfit: false })
   account.direct = entraPermissions([administrators], groups)
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: true, canManageTerms: true })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: true, canManageTerms: true, canManageProfit: true })
   account.direct = null
-  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: false, canManageTerms: false })
+  assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: false, canManageTerms: false, canManageProfit: false })
+})
+
+test('only Microsoft admins can read and record quote profits, bounded by quote visibility', async () => {
+  const id = makeId(20)
+  let account = null
+  let stored = null
+  let calls = 0
+  const visible = {
+    from: () => ({
+      select() { return this }, order() { return this }, limit() { return this },
+      eq(key, value) { if (key === 'id') this.id = value; return this },
+      maybeSingle() { return { data: this.id === id ? { id } : null } },
+      data: [{ id }],
+    }),
+  }
+  const admin = {
+    from(table) {
+      assert.equal(table, 'quote_profits')
+      return {
+        select() { return this },
+        in(key, ids) {
+          assert.equal(key, 'quote_id')
+          assert.deepEqual(ids, [id])
+          return { data: stored ? [stored] : [] }
+        },
+        upsert(row) { stored = row; return {} },
+        delete() { return { eq() { stored = null; return {} } } },
+      }
+    },
+    rpc(name, args) {
+      assert.equal(name, 'record_quote_with_profit')
+      assert.equal(args.p_actor, staff)
+      assert.equal(args.p_amount, 3.99)
+      assert.equal(args.p_quote.chase_due_date, '2026-12-23')
+      return { data: id }
+    },
+  }
+  const routes = load('app/api/quotes/profit/route', {
+    '@/lib/quoteActions': load('lib/quoteActions'),
+    '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
+    '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => { calls++; return admin } },
+  })
+  const send = (method, body, site = 'same-origin') => routes[method](new Request(origin + '/api/quotes/profit', {
+    method, headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': site }, body: JSON.stringify(body),
+  }))
+  const edit = { id, profit: '-4.05', administrator: true, updated_by: master }
+  assert.equal((await send('GET')).status, 401)
+  for (const direct of [null, { administrator: false }]) {
+    account = { user: { id: staff }, direct, supabase: visible }
+    for (const method of ['GET', 'POST', 'PATCH']) {
+      assert.equal((await send(method, method === 'GET' ? undefined : edit)).status, 403)
+    }
+  }
+  assert.equal(calls, 0)
+  account.direct = { administrator: true }
+  assert.equal((await send('PATCH', edit, 'cross-site')).status, 400)
+  assert.equal((await send('PATCH', { ...edit, profit: '1.234' })).status, 400)
+  assert.equal((await send('PATCH', { ...edit, id: makeId(21) })).status, 404)
+  assert.equal(stored, null)
+  assert.equal((await send('PATCH', edit)).status, 200)
+  assert.equal(stored.updated_by, staff)
+  const result = await send('GET')
+  assert.match(result.headers.get('Cache-Control'), /no-store/)
+  assert.deepEqual(await result.json(), { amounts: { [id]: -4.05 } })
+  assert.equal((await send('PATCH', { id, profit: '' })).status, 200)
+  assert.equal(stored, null)
+  const quote = { company_id: master, contact_id: id, quote_number: 'Cust001', issued_on: '2026-12-16',
+    one_off_value: 20, subscription_value: 0, chase_due_date: '2027-12-23' }
+  assert.equal((await send('POST', { quote, profit: '3.99', actor: master })).status, 201)
+  assert.equal((await send('POST', { quote: { ...quote, contact_id: master }, profit: '3.99' })).status, 400)
 })
 
 test('quote users can select terms and only Microsoft administrators can manage the shared library', async () => {

@@ -2,11 +2,16 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { Trash2 } from 'lucide-react'
 import AppHeader from '@/app/components/AppHeader'
 import { formatCurrency, formatShortDate } from '@/lib/crm'
-import { addBusinessDays, isMissingQuoteActionColumns, isOpenQuote, QUOTE_ACTION_COLUMNS, QUOTE_ACTION_SETUP, quoteToday, type QuoteActionDates } from '@/lib/quoteActions'
+import { addBusinessDays, appendLossReason, isMissingQuoteActionColumns, isOpenQuote, profitTotals, QUOTE_ACTION_COLUMNS, QUOTE_ACTION_SETUP, quoteToday, type QuoteActionDates } from '@/lib/quoteActions'
 import { supabase } from '@/lib/supabaseClient'
 import { saveQuoteFollowUp } from './saveQuoteFollowUp'
+import { confirmQuoteDeletion, deleteQuote, loadProfits, recordQuote } from './quoteRegister'
+import ProfitEditor, { ProfitField } from './ProfitEditor'
+import QuoteNumber from './QuoteNumber'
+import LossReasonDialog from './LossReasonDialog'
 
 type Company = { id: string; company_name: string }
 type Contact = { id: string; first_name: string | null; last_name: string | null; company_id: string | null }
@@ -35,6 +40,7 @@ type WonQuoteValues = {
 export default function QuotesPage() {
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [wonValues, setWonValues] = useState<WonQuoteValues | null>(null)
+  const [profits, setProfits] = useState<Awaited<ReturnType<typeof loadProfits>>>({ amounts: null })
   const [companies, setCompanies] = useState<Company[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [deals, setDeals] = useState<Deal[]>([])
@@ -43,22 +49,25 @@ export default function QuotesPage() {
   const [showClosedQuotes, setShowClosedQuotes] = useState(false)
   const [error, setError] = useState('')
   const [savingId, setSavingId] = useState<string | null>(null)
+  const [losing, setLosing] = useState<Quote | null>(null)
   const today = quoteToday()
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    const [quotesResult, companiesResult, contactsResult, dealsResult, wonQuoteValues] = await Promise.all([
+    const [quotesResult, companiesResult, contactsResult, dealsResult, wonQuoteValues, profitResult] = await Promise.all([
       loadQuotes(),
       supabase.from('companies').select('id,company_name').order('company_name'),
       supabase.from('contacts').select('id,first_name,last_name,company_id').eq('is_active', true).order('last_name'),
       loadLinkableDeals(),
       loadWonQuoteValues(),
+      loadProfits(),
     ])
     const firstError = [quotesResult.error, companiesResult.error, contactsResult.error, dealsResult.error].find(Boolean)
     if (firstError) setError(firstError.message)
     setQuotes((quotesResult.data ?? []) as Quote[])
     setWonValues(wonQuoteValues)
+    setProfits(quotesResult.error ? { amounts: null } : profitResult)
     setCompanies((companiesResult.data ?? []) as Company[])
     setContacts((contactsResult.data ?? []) as Contact[])
     setDeals((dealsResult.data ?? []) as Deal[])
@@ -71,6 +80,17 @@ export default function QuotesPage() {
   }, [load])
 
   const visibleQuotes = showClosedQuotes ? quotes : quotes.filter((quote) => isOpenQuote(quote.status))
+  const profit = profits.amounts && profitTotals(quotes, profits.amounts)
+
+  async function remove(quote: Quote) {
+    if (savingId || !confirmQuoteDeletion(quote.quote_number, companyName(quote.companies))) return
+    setSavingId(quote.id)
+    setError('')
+    try {
+      await deleteQuote(quote)
+      await load()
+    } catch (e) { setError((e as Error).message) } finally { setSavingId(null) }
+  }
 
   const totals = useMemo(() => ({
     open: quotes.filter((quote) => isOpenQuote(quote.status)).length,
@@ -79,8 +99,33 @@ export default function QuotesPage() {
     subscriptions: quotes.filter((quote) => isOpenQuote(quote.status)).reduce((sum, quote) => sum + Number(quote.subscription_value ?? 0), 0),
   }), [quotes, today])
 
+  async function markLost(reason: string) {
+    if (!losing || savingId) return
+    setSavingId(losing.id)
+    setError('')
+    try {
+      // Fetch notes only when needed. Guard against a colleague changing them
+      // between reading and appending, including long itemised builder notes.
+      const { data: latest, error } = await supabase.from('quotes').select('notes,updated_at')
+        .eq('id', losing.id).eq('status', losing.status).maybeSingle()
+      const conflict = 'This quote has changed. Refresh the page before marking it lost.'
+      if (error) throw Error(error.message)
+      if (!latest) throw Error(conflict)
+      const { data, error: saveError } = await supabase.from('quotes')
+        .update({ status: 'lost', notes: appendLossReason(latest.notes, reason), updated_at: new Date().toISOString() })
+        .eq('id', losing.id).eq('status', losing.status).eq('updated_at', latest.updated_at)
+        .select('status').maybeSingle()
+      if (saveError) throw Error(saveError.message)
+      if (!data) throw Error(conflict)
+      setQuotes(current => current.map(item => item.id === losing.id ? { ...item, status: data.status } : item))
+      setLosing(null)
+      if (losing.status === 'won') setWonValues(await loadWonQuoteValues())
+    } finally { setSavingId(null) }
+  }
+
   async function setStatus(quote: Quote, status: string) {
     if (savingId) return
+    if (status === 'lost') { setLosing(quote); return }
     setSavingId(quote.id)
     setError('')
     const now = new Date()
@@ -124,15 +169,25 @@ export default function QuotesPage() {
   }
 
   return <main className="min-h-screen bg-stone-100 text-stone-900"><AppHeader />
+    {losing && <LossReasonDialog number={losing.quote_number} cancel={() => setLosing(null)} confirm={markLost} />}
     <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50"><div className="mx-auto max-w-7xl px-4 py-9"><div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Quote tracker</p><h1 className="mt-4 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Every quote has a next chase.</h1><p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Track commercial value, the customer contact and the five-working-day follow-up.</p></div><div className="flex flex-wrap items-center gap-3"><Link href="/quotes/builder" className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-red-700">Build a quote</Link><button onClick={() => setShowForm(true)} className="rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-bold">Record existing quote</button></div></div></div></section>
     <section className="mx-auto max-w-7xl px-4 py-8">
       {error ? <p className="mb-6 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p> : null}
-      {showForm ? <QuoteForm companies={companies} contacts={contacts} deals={deals} onClose={() => setShowForm(false)} onSaved={load} /> : null}
+      {showForm ? <QuoteForm companies={companies} contacts={contacts} deals={deals} canManageProfit={!!profits.amounts} onClose={() => setShowForm(false)} onSaved={load} /> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Open quotes" value={totals.open} /><Metric label="Follow-ups due" value={totals.due} urgent={totals.due > 0} /><Metric label="One-off value" value={formatCurrency(totals.oneOff)} /><Metric label="Subscription value" value={formatCurrency(totals.subscriptions)} /></div>
-      <section className="mt-4 grid gap-4 sm:grid-cols-2" aria-label="Won quote values">
+      <section className={'mt-4 grid gap-4 sm:grid-cols-2' + (profit ? ' lg:grid-cols-4' : '')} aria-label="Quote outcomes">
         <Metric label="Won quote value overall" value={wonValues?.overall == null ? '—' : formatCurrency(wonValues.overall, 2)} />
         <Metric label="Won quote value this month" value={wonValues?.this_month == null ? '—' : formatCurrency(wonValues.this_month, 2)} />
+        {profit && <>
+          <Metric label="Forecasted profit" value={formatCurrency(profit.forecast, 2)} />
+          <Metric label="Won profit" value={formatCurrency(profit.won, 2)} />
+        </>}
       </section>
+      {profits.notice && <p className="mt-3 text-sm text-amber-800">{profits.notice}</p>}
+      {profit && <p className="mt-3 text-sm text-stone-600">
+        Profit is visible to admins only. Forecasts include issued and chased quotes. Won profit includes all wins.
+        {profit.missing > 0 && ` ${profit.missing} ${profit.missing === 1 ? 'quote has' : 'quotes have'} no profit recorded.`}
+      </p>}
       {wonValues?.notice ? <p className="mt-3 text-sm text-stone-600">{wonValues.notice}</p> : null}
       {wonValues && wonValues.without_date > 0 ? (
         <p className="mt-3 text-sm text-stone-600">Add win dates to {wonValues.without_date === 1 ? '1 won quote' : `${wonValues.without_date} won quotes`} to include them in monthly reporting.</p>
@@ -161,8 +216,8 @@ export default function QuotesPage() {
             <table className="min-w-full text-left">
               <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500">
                 <tr>
-                  {['Customer', 'Contact', 'Quote no.', 'One-off', 'Subscription', 'Next chase', 'Follow up sent', 'Status'].map((label) => (
-                    <th key={label} className="whitespace-nowrap px-5 py-3">{label}</th>
+                  {['Customer', 'Quote no.', 'One-off', 'Subscription', ...(profit ? ['Profit'] : []), 'Next chase', 'Follow up sent', 'Status', 'Delete'].map((label) => (
+                    <th key={label} className="whitespace-nowrap px-3 py-3 first:pl-5">{label}</th>
                   ))}
                 </tr>
               </thead>
@@ -172,17 +227,23 @@ export default function QuotesPage() {
                   const disabled = savingId !== null
                   return (
                     <tr key={quote.id} className="border-t border-stone-100">
-                      <td className="px-5 py-4 text-sm font-black text-stone-900">{companyName(quote.companies)}</td>
-                      <td className="px-5 py-4 text-sm text-stone-600">{contactName(quote.contacts)}</td>
-                      <td className="px-5 py-4 font-mono text-sm font-bold">
+                      <td className="py-4 pl-5 pr-3 text-sm font-black text-stone-900">
+                        {companyName(quote.companies)}
+                        <span className="mt-1 block text-xs font-normal text-stone-600">{contactName(quote.contacts)}</span>
+                      </td>
+                      <td className="px-3 py-4 font-mono text-sm font-bold">
                         <Link href={'/quotes/' + quote.id} className="text-red-600 hover:underline">{quote.quote_number}</Link>
                       </td>
-                      <td className="px-5 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.one_off_value)}</td>
-                      <td className="px-5 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.subscription_value)}</td>
-                      <td className={'whitespace-nowrap px-5 py-4 text-sm font-black ' + (open && quote.chase_due_date <= today ? 'text-red-600' : 'text-stone-700')}>
+                      <td className="px-3 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.one_off_value)}</td>
+                      <td className="px-3 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.subscription_value)}</td>
+                      {profits.amounts && <td className="px-3 py-4 text-sm">
+                        <ProfitEditor quote={quote} amount={profits.amounts[quote.id]} disabled={disabled}
+                          saved={amount => setProfits(current => ({ amounts: { ...current.amounts, [quote.id]: amount } }))} />
+                      </td>}
+                      <td className={'whitespace-nowrap px-3 py-4 text-sm font-black ' + (open && quote.chase_due_date <= today ? 'text-red-600' : 'text-stone-700')}>
                         {formatShortDate(quote.chase_due_date)}
                       </td>
-                      <td className="px-5 py-4">
+                      <td className="px-3 py-4">
                         <div className="flex items-center gap-2">
                           <input
                             type="checkbox"
@@ -195,7 +256,7 @@ export default function QuotesPage() {
                           {quote.follow_up_sent_on ? <span className="whitespace-nowrap text-xs text-stone-600">{formatShortDate(quote.follow_up_sent_on)}</span> : null}
                         </div>
                       </td>
-                      <td className="px-5 py-4">
+                      <td className="px-3 py-4">
                         <div className="flex min-w-max items-center gap-2">
                           {open ? (
                             <button type="button" onClick={() => void setStatus(quote, 'chased')} disabled={disabled} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60">
@@ -206,6 +267,11 @@ export default function QuotesPage() {
                             {(quote.status === 'abandoned' ? [...statuses, 'abandoned'] : statuses).map((status) => <option key={status} value={status}>{status}</option>)}
                           </select>
                         </div>
+                      </td>
+                      <td className="px-3 py-4">
+                        <button type="button" disabled={disabled} onClick={() => void remove(quote)}
+                          aria-label={'Delete quote ' + quote.quote_number} title="Delete quote"
+                          className="rounded-lg p-2 text-red-700 hover:bg-red-50 disabled:opacity-50"><Trash2 size={16} /></button>
                       </td>
                     </tr>
                   )
@@ -221,46 +287,117 @@ export default function QuotesPage() {
   </main>
 }
 
-function QuoteForm({ companies, contacts, deals, onClose, onSaved }: { companies: Company[]; contacts: Contact[]; deals: Deal[]; onClose: () => void; onSaved: () => Promise<void> }) {
+function QuoteForm({ companies, contacts, deals, canManageProfit, onClose, onSaved }: {
+  companies: Company[]; contacts: Contact[]; deals: Deal[]; canManageProfit: boolean
+  onClose: () => void; onSaved: () => Promise<void>
+}) {
   const today = quoteToday()
   const [companyId, setCompanyId] = useState('')
+  const [reference, setReference] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const matchingContacts = contacts.filter((contact) => !companyId || contact.company_id === companyId)
-  const matchingDeals = deals.filter((deal) => !companyId || deal.company_id === companyId)
+  const matchingContacts = contacts.filter(contact => contact.company_id === companyId)
+  const matchingDeals = deals.filter(deal => deal.company_id === companyId)
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving) return
     const form = new FormData(event.currentTarget)
     const issuedOn = String(form.get('issued_on') || today)
     const dealId = form.get('deal_id')
+    if (!reference.trim()) { setError('Enter a quote number.'); return }
     setSaving(true)
     setError('')
-    const { error: saveError } = await supabase.from('quotes').insert({
-      company_id: companyId,
-      contact_id: String(form.get('contact_id')),
-      ...(dealId ? { deal_id: String(dealId) } : {}),
-      quote_number: String(form.get('quote_number')).trim(),
-      one_off_value: Number(form.get('one_off_value') || 0),
-      subscription_value: Number(form.get('subscription_value') || 0),
-      issued_on: issuedOn,
-      chase_due_date: addBusinessDays(issuedOn, 5),
-      notes: String(form.get('notes') || '').trim() || null,
-    })
-    if (saveError) {
-      setError(saveError.message)
-      setSaving(false)
-      return
-    }
-    await onSaved()
-    onClose()
+    try {
+      await recordQuote({
+        company_id: companyId,
+        contact_id: String(form.get('contact_id')),
+        ...(dealId ? { deal_id: String(dealId) } : {}),
+        quote_number: reference.trim(),
+        one_off_value: Number(form.get('one_off_value') || 0),
+        subscription_value: Number(form.get('subscription_value') || 0),
+        issued_on: issuedOn,
+        chase_due_date: addBusinessDays(issuedOn, 5),
+        notes: String(form.get('notes') || '').trim() || null,
+      }, canManageProfit ? String(form.get('profit') ?? '') : '')
+      await onSaved()
+      onClose()
+    } catch (e) { setError((e as Error).message); setSaving(false) }
   }
-  return <section className="mb-6 rounded-2xl border border-red-200 bg-white p-5 shadow-lg"><div className="mb-5 flex items-start justify-between gap-5"><div><p className="text-xs font-black uppercase tracking-wide text-red-600">New quote</p><h2 className="mt-1 text-2xl font-black text-stone-950">Set the chase while recording the quote.</h2><p className="mt-1 text-sm text-stone-500">The first follow-up is due five business days after issue.</p></div><button type="button" onClick={onClose} className="text-sm font-bold text-stone-400">Close</button></div><form onSubmit={submit} className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"><select required value={companyId} onChange={(event) => setCompanyId(event.target.value)} className="form-input"><option value="">Choose customer</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.company_name}</option>)}</select><select required name="contact_id" disabled={!companyId} className="form-input"><option value="">Choose contact</option>{matchingContacts.map((contact) => <option key={contact.id} value={contact.id}>{contactName(contact)}</option>)}</select>{deals.length ? <select key={companyId} name="deal_id" disabled={!companyId} className="form-input"><option value="">No linked opportunity</option>{matchingDeals.map((deal) => <option key={deal.id} value={deal.id}>{deal.name}</option>)}</select> : null}<input required name="quote_number" className="form-input" placeholder="Quote number" /><input required name="issued_on" type="date" defaultValue={today} className="form-input" /><input name="one_off_value" type="number" min="0" step="0.01" className="form-input" placeholder="One-off value (£)" /><input name="subscription_value" type="number" min="0" step="0.01" className="form-input" placeholder="Subscription value (£)" /><textarea name="notes" rows={2} className="form-input resize-y md:col-span-2" placeholder="Notes (optional)" /><div className="flex items-center justify-end gap-3 lg:col-span-4">{error ? <p className="mr-auto text-xs font-bold text-red-600">{error}</p> : null}<button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-bold text-stone-500">Cancel</button><button disabled={saving} className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-black text-white">{saving ? 'Saving...' : 'Record quote'}</button></div></form></section>
+
+  const label = 'grid content-start gap-1.5 text-xs font-bold text-stone-600'
+  return <section className="mb-6 rounded-2xl border border-red-200 bg-white p-5 shadow-lg">
+    <div className="mb-5 flex items-start justify-between gap-5">
+      <div>
+        <h2 className="text-2xl font-black text-stone-950">Record existing quote</h2>
+        <p className="mt-1 text-sm text-stone-500">The first follow-up is due five business days after issue.</p>
+      </div>
+      <button type="button" disabled={saving} onClick={onClose} className="text-sm font-bold text-stone-500">Close</button>
+    </div>
+    <form onSubmit={submit}>
+      <fieldset disabled={saving} className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <label className={label}>Customer
+          <select required value={companyId} onChange={event => {
+            setCompanyId(event.target.value)
+            setReference('')
+            setError('')
+          }} className="form-input">
+            <option value="">Choose customer</option>
+            {companies.map(company => <option key={company.id} value={company.id}>{company.company_name}</option>)}
+          </select>
+        </label>
+        <label className={label}>Contact
+          <select key={companyId} required name="contact_id" disabled={!companyId} className="form-input">
+            <option value="">Choose contact</option>
+            {matchingContacts.map(contact => <option key={contact.id} value={contact.id}>{contactName(contact)}</option>)}
+          </select>
+        </label>
+        <div className={label}>
+          <QuoteNumber key={companyId} companyId={companyId} value={reference} change={setReference} className="form-input" />
+        </div>
+        <label className={label}>Issued on
+          <input required name="issued_on" type="date" defaultValue={today} className="form-input" />
+        </label>
+        <label className={label}>One-off value (£)
+          <input name="one_off_value" type="number" min="0" step="0.01" className="form-input" />
+        </label>
+        <label className={label}>Subscription value (£)
+          <input name="subscription_value" type="number" min="0" step="0.01" className="form-input" />
+        </label>
+        {canManageProfit && <ProfitField key={companyId} />}
+        {!!deals.length && <label className={label}>Opportunity
+          <select key={companyId} name="deal_id" disabled={!companyId} className="form-input">
+            <option value="">No linked opportunity</option>
+            {matchingDeals.map(deal => <option key={deal.id} value={deal.id}>{deal.name}</option>)}
+          </select>
+        </label>}
+        <label className={label + ' col-span-full'}>Notes (optional)
+          <textarea name="notes" rows={2} className="form-input resize-y" />
+        </label>
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-3">
+          {error && <p role="alert" className="mr-auto text-sm font-bold text-red-700">{error}</p>}
+          <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-bold text-stone-500">Cancel</button>
+          <button className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-black text-white">{saving ? 'Saving…' : 'Record quote'}</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
 }
 
 async function loadQuotes() {
-  const withActions = await supabase.from('quotes').select(`${quoteColumns},${QUOTE_ACTION_COLUMNS}`).order('chase_due_date')
-  if (!isMissingQuoteActionColumns(withActions.error)) return withActions
-  return supabase.from('quotes').select(quoteColumns).order('chase_due_date')
+  const rows: Quote[] = []
+  let columns = `${quoteColumns},${QUOTE_ACTION_COLUMNS}`
+  for (;;) {
+    const { data, error } = await supabase.from('quotes').select(columns)
+      .order('chase_due_date').order('id').range(rows.length, rows.length + 499).overrideTypes<Quote[], { merge: false }>()
+    if (columns !== quoteColumns && isMissingQuoteActionColumns(error)) {
+      columns = quoteColumns
+      continue
+    }
+    if (error) return { data: null, error }
+    rows.push(...data)
+    if (data.length < 500) return { data: rows, error: null }
+  }
 }
 
 async function loadWonQuoteValues(): Promise<WonQuoteValues> {

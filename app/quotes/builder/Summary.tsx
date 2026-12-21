@@ -3,6 +3,7 @@ import { Eye, Printer } from 'lucide-react'
 import { calculate, money, readyToIssue, type CustomerCopy } from '@/lib/quoteBuilder'
 import { primary, secondary } from './Assist'
 import { addBusinessDays } from '@/lib/quoteActions'
+import { ProfitField } from '../ProfitEditor'
 
 const billing = (term: number) => term === 1 ? 'One-off' : 'Monthly · ' + term + ' months'
 const periods = ['One-off', 'Monthly', 'First bill']
@@ -18,8 +19,9 @@ export function trackerNotes(copy: CustomerCopy) {
   ].join('\n').trim()
 }
 
-export function Summary({ totals, preview, checks, internal }: {
+export function Summary({ totals, preview, checks, internal, forecast }: {
   totals: ReturnType<typeof calculate>; preview: () => void; checks: number; internal: boolean
+  forecast?: { value: string; manual: boolean; change: (value?: string) => void }
 }) {
   const invalid = !!totals.errors.length
   return <aside className="grid min-w-0 gap-4 self-start lg:sticky lg:top-24">
@@ -35,6 +37,16 @@ export function Summary({ totals, preview, checks, internal }: {
       {invalid && <ul className="mb-4 grid gap-1 text-sm text-[#ffb7a7]">{totals.errors.map(e => <li key={e}>{e}</li>)}</ul>}
       <button className={primary + ' w-full'} disabled={invalid} onClick={preview}><Eye size={16} /> Customer preview</button>
     </section>
+    {forecast && <section className="grid gap-2 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+      <ProfitField value={forecast.value} change={forecast.change} />
+      <p className="text-xs leading-5 text-stone-600">
+        {forecast.manual ? 'Manual forecast.' : totals.first.profit === null ? 'Missing costs. Enter a forecast if known.' : 'Based on first-bill profit excluding VAT.'}
+        {' '}Admin only. Saved when issued.
+      </p>
+      {forecast.manual && <button type="button" onClick={() => forecast.change()} className="justify-self-start text-xs font-bold text-red-700 hover:underline">
+        Use calculated profit
+      </button>}
+    </section>}
     {checks > 0 && <p className="rounded-xl border border-amber-500/30 bg-amber-50 p-3 text-sm text-amber-900">
       {checks} {checks === 1 ? 'price needs' : 'prices need'} checking. The last check is missing or over 90 days old.
     </p>}

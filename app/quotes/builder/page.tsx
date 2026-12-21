@@ -16,6 +16,6 @@ export default async function QuoteBuilderPage() {
   const book = await readCatalogue()
   const catalogue = internal || !book ? book : sellingCatalogue(book)
   const { pax, gateways, warning } = suppliers()
-  return <Builder catalogue={catalogue} today={quoteToday()} internal={internal}
+  return <Builder catalogue={catalogue} today={quoteToday()} internal={internal} canManageProfit={account.canManageProfit}
     sources={internal ? { pax, gateways: gateways.map(s => s.name), warning } : { pax: false, gateways: [], warning: '' }} />
 }

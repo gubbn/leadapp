@@ -23,6 +23,7 @@ export async function quoteAccount() {
   const administrator = account.direct?.administrator === true
   return {
     userId: account.user.id, role, canDelete: role === 'editor' && administrator,
-    canManageTerms: administrator, canBuild: role !== 'none' || access?.restrictBuilder !== true,
+    canManageTerms: administrator, canManageProfit: administrator,
+    canBuild: role !== 'none' || access?.restrictBuilder !== true,
   }
 }
