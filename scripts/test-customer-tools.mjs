@@ -14,7 +14,7 @@ function load(file, modules = {}) {
   new Function('exports', 'require', outputText)(exports, id => modules[id] ?? require(id))
   return exports
 }
-const maths = load('lib/customerRevenue')
+const maths = load('lib/customerRevenue', { './quoteBuilder': load('lib/quoteBuilder') })
 const id = n => '00000000-0000-4000-8000-00000000000' + n
 const company = id(1), alex = id(2), sam = id(3)
 function form(values = {}) {
@@ -43,6 +43,64 @@ test('invalid prices, dates and fractional quantities cannot be saved', () => {
     assert.equal(maths.revenueFields(form(values)), null)
   }
 })
+test('won items retain sub-penny prices, signed discounts and unknown costs without overstating profit', () => {
+  const item = maths.revenueFields(form({ price: '10.005', cost: '9.016', quantity: '3', last: '2027-04' }), true)
+  const credit = maths.revenueFields(form({ price: '-0.005', cost: '0', quantity: '1', cycle: 'one-off' }), true)
+  assert.deepEqual(maths.revenueTotals([item, credit], '2026-05'), { charge: 3001, cost: 2705, profit: 296, margin: '9.9%' })
+  assert.equal(maths.revenueTotals([item, credit], '2027-04').charge, 3002)
+  assert.equal(maths.revenueTotals([item], '2027-05').charge, 0)
+  assert.deepEqual(maths.revenueTotals([item, { ...credit, cost_pence: null }], '2026-05'),
+    { charge: 3001, cost: null, profit: null, margin: '—' })
+  assert.equal(maths.revenueFields(form({ cost: '-1' }), true), null)
+  assert.equal(maths.revenueFields(form({ price: '1.0000001' }), true), null)
+})
+
+test('builder issues one atomic record, protects redacted costs and restricts forecast overrides', async () => {
+  const permissions = { canBuild: true, role: 'none', canManageProfit: false }
+  const requests = []
+  const account = { user: { id: sam }, supabase: { from(table) {
+    assert.equal(table, 'contacts')
+    return { select() { return this }, eq(key, value) { this[key] = value; return this },
+      maybeSingle() { return { data: this.company_id === company && this.id === alex && this.is_active ? { id: alex } : null } } }
+  } } }
+  const { issueBuilderQuote } = load('app/quotes/builder/issue', {
+    '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
+    '@/lib/priceAccess': { quotePermissions: async () => permissions },
+    '@/lib/quoteActions': load('lib/quoteActions'),
+    '@/lib/quoteIssue': load('lib/quoteIssue', { '@/lib/authPolicy': load('lib/authPolicy') }),
+    '@/lib/quoteCatalogue': { readCatalogue: async () => ({ products: [
+      { id: 'product', agent: true, sell: 32, cost: 9.016 }, { id: 'private', agent: false, sell: 13, cost: 6 },
+    ] }) },
+    '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => ({ rpc(name, args) {
+      assert.equal(name, 'record_builder_quote')
+      requests.push(args)
+      return { data: id(4) }
+    } }) },
+  })
+  const quote = { company_id: company, contact_id: alex, quote_number: 'Cust001', issued_on: '2026-12-16',
+    one_off_value: 0, subscription_value: 30.02, notes: 'Customer copy' }
+  const item = { productId: 'product', name: 'Seats', quantity: 3, cost: 1000, price: 10.005, term: 12 }
+  assert.ok((await issueBuilderQuote(quote, '2', [item])).error)
+  assert.ok((await issueBuilderQuote({ ...quote, company_id: sam }, '', [item])).error)
+  assert.ok((await issueBuilderQuote(quote, '', [{ ...item, term: 2 }])).error)
+  permissions.canBuild = false
+  assert.ok((await issueBuilderQuote(quote, '', [item])).error)
+  assert.equal(requests.length, 0)
+  permissions.canBuild = true
+  const result = await issueBuilderQuote(quote, '', [item, { ...item, price: 0, productId: 'private' }, { ...item, price: 0, productId: null }])
+  assert.deepEqual(result, { id: id(4) })
+  assert.deepEqual(requests[0].p_items.map(i => i.cost), [9.016, null, null])
+  assert.equal(requests[0].p_quote.notes, 'Customer copy')
+  assert.equal(requests[0].p_actor, sam)
+  assert.equal(requests[0].p_quote.chase_due_date, '2026-12-23')
+  assert.equal(requests[0].p_amount, null)
+  permissions.canManageProfit = true
+  permissions.role = 'editor'
+  await issueBuilderQuote(quote, '12.88', [{ ...item, cost: 8.123456 }])
+  assert.equal(requests[1].p_items[0].cost, 8.123456)
+  assert.equal(requests[1].p_items[0].price, 10.005)
+  assert.equal(requests[1].p_amount, 12.88)
+})
 function fixture() {
   const contacts = [
     { id: alex, company_id: company, email: 'alex@example.test' },
@@ -55,7 +113,7 @@ function fixture() {
     const matches = table === 'contacts' ? contacts : []
     return {
       select() { return this }, or() { return this }, eq() { return this }, order() { return this },
-      async in() { return { data: matches } }, async range() { return { data: [] } },
+      async in() { return { data: matches } }, range() { return { data: [], returns: () => ({ data: [] }) } },
       async maybeSingle() { return { data: matches[0] } },
     }
   } }
@@ -87,6 +145,8 @@ test('financial actions require a Microsoft admin and a visible customer', async
   for (const direct of [null, { administrator: false }]) {
     f.account.direct = direct
     assert.equal(await f.customerRevenue(), null)
+    assert.equal(await f.wonRevenueNotice(id(5)), null)
+    assert.match(await f.changeRevenue(company, form(), id(5), id(6), false, id(7)), /Administrator/)
     assert.match(await f.changeRevenue(company, form()), /Administrator/)
     assert.match(await f.changeRevenue(company, form(), id(5), id(6), true), /Administrator/)
   }
@@ -95,6 +155,46 @@ test('financial actions require a Microsoft admin and a visible customer', async
   assert.deepEqual(await f.customerRevenue(), { lines: [] })
   assert.match(await f.changeRevenue(company, form()), /no longer available/)
 })
+test('won lines require a visible quote and company, even during deferred onboarding', async () => {
+  const quote = { id: id(5), company_id: company, companies: { company_name: 'Sample Ltd' } }
+  const line = { id: id(6), quote_id: quote.id, company_id: company, quote_number: 'Cust001', cost_pence: null }
+  let visible = true
+  let reads = 0
+  const account = { direct: { administrator: true }, supabase: { from(table) {
+    return {
+      select() { return this }, or() { return this }, order() { return this },
+      eq(key, value) { this[key] = value; return this },
+      range() {
+        if (table === 'companies') return { data: [] }
+        assert.equal(table, 'quotes')
+        assert.equal(this.status, 'won')
+        return { returns: () => ({ data: visible && (!this.id || this.id === quote.id) ? [quote] : [] }) }
+      },
+      maybeSingle() { return { data: null } },
+    }
+  } } }
+  const admin = { from(table) {
+    assert.equal(table, 'won_quote_revenue')
+    reads++
+    return {
+      select() { return this }, order() { return this }, range() { return this },
+      in(key, values) { assert.equal(key, 'quote_id'); assert.deepEqual(values, [quote.id]); return this },
+      returns() { return { data: [line, { ...line, company_id: sam }, { ...line, quote_id: alex }] } },
+    }
+  } }
+  const api = load('app/customers/revenueActions', {
+    '@/lib/customerRevenue': maths, '@/lib/companyTags': { customerCompanyFilter: 'customer' },
+    '@/lib/authPolicy': load('lib/authPolicy'), '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
+    '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => admin },
+  })
+  assert.deepEqual((await api.customerRevenue()).lines, [{ ...line, company_name: 'Sample Ltd' }])
+  assert.match(await api.wonRevenueNotice(quote.id), /1 item.*missing costs/)
+  visible = false
+  assert.deepEqual(await api.customerRevenue(), { lines: [] })
+  assert.match(await api.changeRevenue(company, form(), line.id, id(7), false, quote.id), /no longer/)
+  assert.equal(reads, 2)
+})
+
 test('staff can opt out the sender alone and stale exports are rechecked', async () => {
   const f = fixture()
   const rows = f.prefs.map(p => ({ ...p }))

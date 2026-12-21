@@ -97,7 +97,7 @@ export function unitPrice(line: Line) {
 
 // Keep sub-penny unit prices through multiplication. Round extended lines once,
 // then sum integer pence. Round half away from zero, including discounts.
-function pence(price: number, quantity: number) {
+export function pence(price: number, quantity: number) {
   const micros = Math.round(Math.abs(price) * 1_000_000)
   return Math.sign(price) * Math.round((micros * quantity) / 10_000)
 }

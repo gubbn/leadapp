@@ -429,6 +429,14 @@ test('Microsoft pricing access follows the administrator group even when the pas
   assert.deepEqual(await quoteAccount(), { userId: staff, role: 'editor', canBuild: true, canDelete: false, canManageTerms: false, canManageProfit: false })
 })
 
+test('the customer approval badge only appears on won quotes', () => {
+  const Badge = load('app/components/ApprovedQuoteBadge.tsx').default
+  assert.match(renderToStaticMarkup(Badge({ status: 'won' })), /Approved/)
+  for (const status of ['issued', 'chased', 'lost', 'withdrawn', 'abandoned']) {
+    assert.equal(renderToStaticMarkup(Badge({ status })), '')
+  }
+})
+
 test('only Microsoft admins can read and record quote profits, bounded by quote visibility', async () => {
   const id = makeId(20)
   let account = null
@@ -465,6 +473,7 @@ test('only Microsoft admins can read and record quote profits, bounded by quote 
     },
   }
   const routes = load('app/api/quotes/profit/route', {
+    '@/lib/quoteIssue': load('lib/quoteIssue'),
     '@/lib/quoteActions': load('lib/quoteActions'),
     '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
     '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => { calls++; return admin } },

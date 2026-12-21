@@ -16,7 +16,10 @@ async function permissions() {
 
 export async function quoteAccount() {
   const account = await getSettingsAccount()
-  if (!account) return null
+  return account ? quotePermissions(account) : null
+}
+
+export async function quotePermissions(account: NonNullable<Awaited<ReturnType<typeof getSettingsAccount>>>) {
   const access = await permissions()
   // Entra roles are authoritative, including an explicit lack of pricing access.
   const role = account.direct?.role ?? priceRole(account.user, access)

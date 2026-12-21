@@ -10,7 +10,8 @@ Open **Revenue → Quote builder** or choose **Build a quote** on the Quotes pag
 4. Apply [quote-builder.sql](quote-builder.sql) once in the Compass Supabase database after the usual CRM schema. It adds a private working table and ownership policy. If unavailable, manual quoting and printing still work. The existing quotes table is unchanged.
 5. Apply [quote-terms.sql](quote-terms.sql) once for hosted terms. It creates an empty shared library with row level security and no direct browser access. The application server checks the signed-in user before reading or changing variants. Local development uses the ignored `private/quote-terms/` directory unless `QUOTE_PRICE_STORE=supabase` is explicitly set.
 6. Run [quote-tracking.sql](quote-tracking.sql) after [quotes.sql](quotes.sql) in the Compass Supabase SQL editor. This copies existing quote numbers into the numbering history and creates private profit storage. Configure `SUPABASE_SERVICE_ROLE_KEY` on the server for profit tracking. Without the script, numbering uses the current register and can reuse deleted numbers.
-7. Configure any integrations below on the server and restart or redeploy Compass. Run `npm run test:quotes` and `npm run test:auth`. The original model spot checks run when the local catalogue exists.
+7. Before recording builder quotes, follow the [customer revenue database order](../README.md#customer-revenue), skipping steps already installed. Issuing requires the server-only service role and the private item storage in [won-quote-revenue.sql](won-quote-revenue.sql).
+8. Configure any integrations below on the server and restart or redeploy Compass. Run `npm run test:quotes` and `npm run test:auth`. The original model spot checks run when the local catalogue exists.
 
 ## Restricted price list
 
@@ -84,13 +85,15 @@ Choose a company and an active contact. You can also link an opportunity. Search
 
 After issuing through your usual channel, **Record as issued** creates a tracker entry with the one-off and monthly ex-VAT amounts, itemised customer text and normal five-business-day follow-up. It does not email a customer or place an order.
 
+The builder saves quantities, effective selling prices, costs and terms alongside the quote in private storage. For users without cost access, Compass looks up eligible product costs privately at issue. Missing costs stay blank. After a win, administrators can open **View revenue** to review the products and complete missing costs in **Customers → Revenue & margins**. Revenue edits leave the issued quote unchanged.
+
 ### Numbering and deletion
 
 Enter the first full number for a customer or lead, for example **Cust001** for Custard. The builder and **Record existing quote** then suggest **Cust002**, **Cust003** and so on when you select that company. Compass uses the most recently issued code with a numeric suffix and continues after the highest number for that code. You can edit the suggestion for an external quote.
 
 Your saved drafts also count towards your suggestions. Reopening a draft keeps its original number. Choose **Use next** for a revision or if a colleague has already issued that number. Check the new number before printing again. A number is reserved for everyone only when recorded.
 
-Choose the bin beside a quote in **Quotes and chases** or open it and choose **Delete quote**. Check the customer and number before confirming. Deletion permanently removes the record, follow-ups, nurture history and any profit amount. Its number stays reserved. **Delete draft** in the builder removes only the selected private draft.
+Choose the bin beside a quote in **Quotes and chases** or open it and choose **Delete quote**. Check the customer and number before confirming. Deletion permanently removes the record, follow-ups, nurture history, any profit amount and linked revenue entries for all months. Its number stays reserved. **Delete draft** in the builder removes only the selected private draft.
 
 ### Record a lost quote
 

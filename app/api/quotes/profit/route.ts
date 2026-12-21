@@ -1,3 +1,4 @@
+import { quoteIssueError } from '@/lib/quoteIssue'
 import { uuid } from '@/lib/authPolicy'
 import { addBusinessDays, duplicateQuote, parseProfit, profitError, type QuoteProfits } from '@/lib/quoteActions'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
@@ -67,19 +68,8 @@ async function save(request: Request, creating: boolean) {
 
   if (creating) {
     const quote = body.quote
-    const validValue = (n: unknown) => typeof n === 'number' && n >= 0 && n < 1e10 && Number(n.toFixed(2)) === n
-    if (!uuid(quote?.company_id) || !uuid(quote.contact_id) || (quote.deal_id != null && !uuid(quote.deal_id)) ||
-        typeof quote.quote_number !== 'string' || !quote.quote_number.trim() || quote.quote_number.length > 100 ||
-        typeof quote.issued_on !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(quote.issued_on) || !Number.isFinite(Date.parse(quote.issued_on)) ||
-        !validValue(quote.one_off_value) || !validValue(quote.subscription_value) ||
-        (quote.notes != null && typeof quote.notes !== 'string')) return reply({ error: 'Check the quote details.' }, 400)
-
-    const [contact, deal] = await Promise.all([
-      db.from('contacts').select('id').eq('id', quote.contact_id).eq('company_id', quote.company_id).eq('is_active', true).maybeSingle(),
-      quote.deal_id ? db.from('deals').select('id').eq('id', quote.deal_id).eq('company_id', quote.company_id).maybeSingle() : null,
-    ])
-    if (contact.error || deal?.error) return unavailable()
-    if (!contact.data || (deal && !deal.data)) return reply({ error: 'Check the contact and opportunity for this customer.' }, 400)
+    const problem = await quoteIssueError(db, quote)
+    if (problem) return reply({ error: problem }, 400)
     const { data, error } = await admin.rpc('record_quote_with_profit', {
       p_quote: { ...quote, chase_due_date: addBusinessDays(quote.issued_on, 5) }, p_amount: amount, p_actor: actor,
     })

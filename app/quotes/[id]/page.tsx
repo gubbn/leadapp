@@ -216,6 +216,10 @@ export default function QuoteDetailPage() {
             {deals ? <Field label="Opportunity"><select name="deal_id" defaultValue={quote.deal_id ?? ''} className="form-input"><option value="">No linked opportunity</option>{deals.map((deal) => <option key={deal.id} value={deal.id}>{deal.name} · {deal.stage}</option>)}</select></Field> : null}
             <Field label="One-off value (£)"><input name="one_off_value" type="number" min="0" step="0.01" defaultValue={quote.one_off_value} className="form-input" /></Field>
             <Field label="Subscription value (£)"><input name="subscription_value" type="number" min="0" step="0.01" defaultValue={quote.subscription_value} className="form-input" /></Field>
+            {profits.amounts && <p className="text-xs text-stone-600 md:col-span-2">
+              Customer revenue uses the products saved when the quote was issued. Editing these totals or notes leaves those products unchanged.
+              {quote.status === 'won' && <Link className="font-bold text-red-700 hover:underline" href={'/customers?quote=' + quote.id + '&company=' + quote.company_id + '#revenue'}> View revenue →</Link>}
+            </p>}
             <Field label="Issued on"><input required name="issued_on" type="date" defaultValue={quote.issued_on} className="form-input" /></Field>
             <Field label="Next chase"><input key={quote.chase_due_date} required name="chase_due_date" type="date" defaultValue={quote.chase_due_date} className="form-input" /></Field>
             <label className="block md:col-span-2">

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
+import ApprovedQuoteBadge from '@/app/components/ApprovedQuoteBadge'
 import CompanyLookupLinks from '@/app/components/CompanyLookupLinks'
 import ContactEmailField from '@/app/components/ContactEmailField'
 import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
@@ -542,8 +543,11 @@ export default function CompanyDetailPage() {
                   <div className="mt-3 space-y-2">
                     {quotes.length ? quotes.map((quote) => (
                       <Link key={getString(quote, ['id'])} href={`/quotes/${getString(quote, ['id'])}`} className="flex items-center justify-between gap-4 rounded-xl bg-stone-50 p-3 hover:bg-red-50">
-                        <span>
-                          <span className="block text-sm font-black text-stone-900">{getString(quote, ['quote_number'])}</span>
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-2 text-sm font-black text-stone-900">
+                            <span className="wrap-anywhere">{getString(quote, ['quote_number'])}</span>
+                            <ApprovedQuoteBadge status={getString(quote, ['status'])} />
+                          </span>
                           <span className="block text-xs text-stone-500">{getString(quote, ['status'])} · issued {formatDate(getString(quote, ['issued_on']))}</span>
                         </span>
                         <span className="text-sm font-black text-stone-900">{formatCurrency(Number(quote.one_off_value ?? 0) + Number(quote.subscription_value ?? 0))}</span>

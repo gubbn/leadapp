@@ -101,7 +101,19 @@ demo with sample data. It is disabled in production.
 
 ## Customer revenue
 
-Apply [docs/customer-revenue.sql](docs/customer-revenue.sql). Microsoft 365
+For a fresh installation, start with the core CRM tables and apply these
+scripts in order. Skip installed steps. For an existing installation with
+quote tracking, win dates and manual customer revenue, only step 5 is new.
+
+1. [docs/quotes.sql](docs/quotes.sql)
+2. [docs/quote-win-values.sql](docs/quote-win-values.sql)
+3. [docs/quote-tracking.sql](docs/quote-tracking.sql)
+4. [docs/customer-revenue.sql](docs/customer-revenue.sql)
+5. [docs/won-quote-revenue.sql](docs/won-quote-revenue.sql)
+
+Apply the database change before deploying the app. Configure the server-only
+`SUPABASE_SERVICE_ROLE_KEY` for the [quote builder](docs/quote-builder.md)
+and customer revenue actions. Microsoft 365
 administrators can open **Customers → Revenue & margins**. Enter a product or
 service, quantity, unit cost and unit charge excluding VAT, frequency and first
 billing month. The optional last month is inclusive. End the existing line and
@@ -110,7 +122,20 @@ add a new one for a price change to preserve earlier months.
 Totals include monthly items, annual renewals in their billing month, and
 one-off items in the selected month. They represent your schedule of charges
 and costs. Gross margin divides total gross profit by total charges. An em
-dash indicates no charges. Run `node --test scripts/test-customer-tools.mjs`
+dash indicates no positive charges or a missing cost.
+
+Quotes issued from the builder save the quoted items privately. Marking a
+quote **Won** shows **Approved** beside its number and includes its items in
+revenue even if onboarding is deferred. The win month starts billing.
+One-offs appear once and monthly charges run for 12, 24 or 36 months.
+Review **Cost needed** items before relying on profit. Forecast overrides
+stay separate from product costs. Changing a quote's totals or notes leaves
+the saved items alone. Edit revenue directly to adjust prices or dates.
+
+Reopening a quote hides its entries. Winning it again restores them once,
+including any edits. Deleting a quote removes all its linked entries.
+Older quotes and manually recorded totals have no saved items and require
+manual revenue entry. Run `node --test scripts/test-customer-tools.mjs`
 to test campaign preferences, permissions and billing calculations.
 
 ## Customer onboarding

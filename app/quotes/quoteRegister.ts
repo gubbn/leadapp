@@ -38,7 +38,7 @@ export async function recordQuote(quote: NewQuote, profit = ''): Promise<string>
 }
 
 export function confirmQuoteDeletion(number: string, customer: string) {
-  return window.confirm(`Permanently delete quote ${number} for ${customer}?\n\nThis removes it from the register and stops future follow-ups. This cannot be undone.`)
+  return window.confirm(`Permanently delete quote ${number} for ${customer}?\n\nThis stops follow-ups and removes any linked revenue entries for all months, including edits. This cannot be undone.`)
 }
 
 export async function deleteQuote(quote: { id: string; quote_number: string }) {

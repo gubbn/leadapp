@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { CheckCircle2 } from 'lucide-react'
 import { reviewWonQuote } from '@/app/onboarding/actions'
+import { wonRevenueNotice } from '@/app/customers/revenueActions'
 
 type Review = Awaited<ReturnType<typeof reviewWonQuote>>
 
@@ -11,6 +13,7 @@ export default function WonQuoteDialog({ quoteId, close }: { quoteId: string; cl
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
   const [review, setReview] = useState<Review>()
+  const [revenue, setRevenue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const failure = 'Could not load onboarding. Try again from the won quote.'
 
@@ -21,6 +24,9 @@ export default function WonQuoteDialog({ quoteId, close }: { quoteId: string; cl
     reviewWonQuote(quoteId).then(data => {
       if (current) setReview(data)
     }).catch(() => { if (current) setReview({ error: failure }) })
+    wonRevenueNotice(quoteId).then(message => {
+      if (current) setRevenue(message)
+    }).catch(() => {})
     return () => { current = false; element.close() }
   }, [quoteId])
 
@@ -52,6 +58,10 @@ export default function WonQuoteDialog({ quoteId, close }: { quoteId: string; cl
         : (review.needsCustomer ? 'Continuing will mark this company as a customer. ' : '') +
           'Review the welcome email and engineering checklist before sending anything.'}
     </p>
+    {revenue && <div className="mt-4 rounded-xl bg-stone-50 p-3 text-sm">
+      <p role="status">{revenue}</p>
+      <Link className="mt-1 inline-block font-bold text-red-700 hover:underline" href={'/customers?quote=' + quoteId + '&company=' + (review?.id ?? '') + '#revenue'}>View revenue →</Link>
+    </div>}
     <div className="mt-5 flex flex-wrap justify-end gap-3 text-sm font-bold">
       <button type="button" disabled={busy} className="px-3 py-2" onClick={close}>
         {review?.status === 'new' ? 'Do this later' : 'Close'}

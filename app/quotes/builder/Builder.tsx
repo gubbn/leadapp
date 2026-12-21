@@ -8,7 +8,7 @@ import AppHeader from '@/app/components/AppHeader'
 import { supabase } from '@/lib/supabaseClient'
 import { addBusinessDays, parseProfit, profitError } from '@/lib/quoteActions'
 import QuoteNumber from '../QuoteNumber'
-import { recordQuote } from '../quoteRegister'
+import { issueBuilderQuote } from './issue'
 import { calculate, customerCopy, newLine, readyToIssue, recommendations, stale, unitPrice, type Catalogue, type Draft, type Line } from '@/lib/quoteBuilder'
 import { field, label, primary, secondary, type Sources } from './Assist'
 import { EditLine, numeric, Picker } from './Lines'
@@ -172,18 +172,22 @@ export default function Builder({ catalogue, today, sources, internal, canManage
       setError('Choose an open opportunity or remove the link.')
       return
     }
-    if (!window.confirm(`Record ${copy.reference} for ${company.company_name} as issued? This starts follow-up tracking.`)) return
+    if (!window.confirm(`Record ${copy.reference} for ${company.company_name} as issued? This starts follow-up tracking. The products will appear in customer revenue when the quote is won.`)) return
     setBusy(true)
     setError('')
     try {
-      const id = await recordQuote({
+      const result = await issueBuilderQuote({
         company_id: company.id, contact_id: contact.id, ...(draft.deal ? { deal_id: draft.deal } : {}),
         quote_number: copy.reference, issued_on: copy.date, chase_due_date: addBusinessDays(copy.date, 5),
         one_off_value: totals.once.net / 100, subscription_value: totals.monthly.net / 100,
         notes: trackerNotes(copy),
-      }, profit)
+      }, profit, totals.rows.map(({ line, price }) => ({
+        productId: line.productId, name: line.name.trim(), quantity: line.quantity,
+        cost: line.cost, price: price!, term: line.term,
+      })))
+      if (!result.id) throw Error(result.error)
       setDirty(false)
-      router.push('/quotes/' + id)
+      router.push('/quotes/' + result.id)
     } catch (e) { setError((e as Error).message); setBusy(false) }
   }
 
