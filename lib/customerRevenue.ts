@@ -34,12 +34,6 @@ export const productBilling = [
   { value: 'annual', label: 'Annual', cycle: 'annual', term: 1 },
 ] as const
 
-export function pence(value: string) {
-  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value)) return null
-  const [pounds, pennies = ''] = value.split('.')
-  return Number(pounds) * 100 + Number(pennies.padEnd(2, '0'))
-}
-
 function quotedPence(value: string, signed = false) {
   if (!/^-?\d{1,8}(?:\.\d{1,6})?$/.test(value)) return null
   const pounds = Number(value)
@@ -47,7 +41,7 @@ function quotedPence(value: string, signed = false) {
   return Number((pounds * 100).toFixed(4))
 }
 
-export function quoteProductFields(form: FormData) {
+function productFields(form: FormData) {
   const read = (key: string) => String(form.get(key) ?? '').trim()
   const name = read('name')
   const quantity = Number(read('quantity'))
@@ -55,7 +49,13 @@ export function quoteProductFields(form: FormData) {
   const price = quotedPence(read('price'), true)
   if (!name || name.length > 200 || name.includes('\0') || !Number.isInteger(quantity) || quantity < 1 || quantity > 100000 ||
     (read('cost') && cost === null) || price === null) return null
-  const values = { name, quantity, cost_pence: cost, price_pence: price }
+  return { name, quantity, cost_pence: cost, price_pence: price }
+}
+
+export function quoteProductFields(form: FormData) {
+  const values = productFields(form)
+  if (!values) return null
+  const read = (key: string) => String(form.get(key) ?? '').trim()
   const end = read('end_date')
   if (end && !validEndDate(end)) return null
   const billing = productBilling.find(option => option.value === read('billing'))
@@ -76,22 +76,19 @@ export function effectiveEndDate(line: Pick<RevenueLine, 'last_month' | 'end_dat
   return last.toISOString().slice(0, 10)
 }
 
-export function revenueFields(form: FormData, quoted = false) {
+export function revenueFields(form: FormData) {
+  const values = productFields(form)
+  if (!values) return null
   const read = (name: string) => String(form.get(name) ?? '').trim()
-  const name = read('name')
   const cycle = read('cycle')
-  const quantity = Number(read('quantity'))
-  const cost = quoted ? quotedPence(read('cost')) : pence(read('cost'))
-  const price = quoted ? quotedPence(read('price'), true) : pence(read('price'))
   const start = read('first')
   const date = read('end_date')
   if (date && (!validEndDate(date) || date < start + '-01')) return null
   const end = cycle === 'one-off' ? '' : date.slice(0, 7) || read('last')
   const month = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/
-  if (!name || name.length > (quoted ? 200 : 120) || !['monthly', 'annual', 'one-off'].includes(cycle) ||
-    !Number.isInteger(quantity) || quantity < 1 || quantity > 100000 || (cost === null && (!quoted || read('cost'))) || price === null ||
+  if (!['monthly', 'annual', 'one-off'].includes(cycle) ||
     !month.test(start) || (end && (!month.test(end) || end < start))) return null
-  return { name, cycle, quantity, cost_pence: cost, price_pence: price,
+  return { ...values, cycle,
     first_month: start + '-01', last_month: end ? end + '-01' : null, end_date: date || null }
 }
 

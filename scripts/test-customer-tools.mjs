@@ -16,6 +16,7 @@ function load(file, modules = {}) {
   return exports
 }
 const maths = load('lib/customerRevenue', { './quoteBuilder': load('lib/quoteBuilder') })
+const choices = load('lib/productChoices')
 const id = n => '00000000-0000-4000-8000-00000000000' + n
 const company = id(1), alex = id(2), sam = id(3)
 function form(values = {}) {
@@ -24,6 +25,84 @@ function form(values = {}) {
     first: '2026-05', cycle: 'monthly', ...values })) data.set(k, v)
   return data
 }
+
+test('product search combines quote numbers, status and product names, and fresh terms follow the new start month', () => {
+  const source = { id: id(6), quote_number: 'Cust003', issued_on: '2024-01-09', status: 'won', company_id: company }
+  const item = { id: id(7), name: 'Managed IT Support', cost_pence: 812.3456, price_pence: 1000.5, term: 12,
+    cycle: 'monthly', first_month: null, quantity: 3, last_month: '2024-12-01', end_date: '2024-12-31' }
+  const copy = choices.productFromQuote(item, source)
+  assert.deepEqual(copy, { id: id(7), name: item.name, quantity: 3, cost: 8.123456, sell: 10.005, billing: '12',
+    quote: { id: id(6), quote_number: 'Cust003', issued_on: '2024-01-09', status: 'won' } })
+  assert.equal(choices.matchesProductSearch('  SUPPORT  cust003 WoN ', copy.name, copy.quote), true)
+  assert.equal(choices.matchesProductSearch('cust004', copy.name, copy.quote), false)
+  assert.equal(choices.matchesProductSearch('cust003', '', copy.quote), true)
+  assert.equal(choices.productFromQuote({ ...item, first_month: '2024-01-01' }, source).billing, 'monthly')
+  assert.equal(choices.productFromQuote({ ...item, cycle: 'annual' }, source).billing, 'annual')
+  assert.equal(choices.termEnd('2027-03', 12), '2028-02-29')
+  assert.equal(choices.termEnd('2026-12', 36), '2029-11-30')
+  assert.equal(choices.termEnd('2026-12', 1), '')
+  const line = maths.revenueFields(form({ cost: String(copy.cost), price: String(copy.sell), quantity: copy.quantity }))
+  assert.deepEqual(maths.revenueAmounts(line), { cost: 2437, charge: 3002 })
+  assert.equal(maths.revenueFields(form({ cost: '' })).cost_pence, null)
+  assert.equal(maths.revenueFields(form({ cost: '0', price: '-0.005' })).price_pence, -0.5)
+})
+
+test('admin product sources exclude other customers, the current quote, deleted products and private supplier fields', async () => {
+  const client = fetch => createClient('https://fixture.invalid', 'test', { global: { fetch }, auth: { persistSession: false } })
+  const source = { id: id(6), company_id: company, quote_number: 'Cust003', status: 'issued', issued_on: '2026-04-01' }
+  const item = { name: 'Licence', cost_pence: 101, price_pence: 412, term: 24, quantity: 30, cycle: 'monthly', first_month: null }
+  let calls = 0
+  const publicDb = client(async input => {
+    const url = new URL(input)
+    calls++
+    assert.ok(url.pathname.endsWith('/quotes'))
+    assert.match(url.searchParams.get('select'), /companies!inner/)
+    assert.equal(url.searchParams.get('company_id'), 'eq.' + company)
+    assert.equal(url.searchParams.get('id'), 'neq.' + id(5))
+    return Response.json([source, { ...source, id: id(5) }, { ...source, company_id: sam, id: id(8) },
+      { ...source, id: id(4), quote_number: 'Cust002', companies: { id: company } }])
+  })
+  const admin = client(async input => {
+    const url = new URL(input)
+    calls++
+    assert.ok(url.pathname.endsWith('/quote_revenue_items'))
+    assert.equal(url.searchParams.get('quote_id'), 'in.(' + source.id + ',' + id(4) + ')')
+    return Response.json([source.id, id(5), id(8)].map((quote_id, index) => ({ ...item, quote_id, id: id(7 + index) })))
+  })
+  const account = { supabase: publicDb, direct: null }
+  const api = load('app/components/productSources', {
+    '@/lib/quoteCatalogue': { readCatalogue: async () => {
+      calls++
+      return { products: [
+        { id: 'deleted', name: 'Removed', deleted: true },
+        { id: 'live', name: 'Current product', term: 12, cost: 0, sell: 22.123456, agent: true, paxId: 'private' },
+        { id: 'manual', name: 'Manual item', term: 1, cost: null, sell: null, agent: false, review: 'private' },
+      ] }
+    } },
+    '@/lib/productChoices': choices, '@/lib/authPolicy': load('lib/authPolicy'),
+    '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => admin },
+    '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
+  })
+  for (const direct of [null, { administrator: false }]) {
+    account.direct = direct
+    assert.equal(await api.quotePriceList(), null)
+    assert.equal(await api.previousQuoteProducts(company, id(5)), null)
+  }
+  account.direct = { administrator: true }
+  assert.equal(await api.previousQuoteProducts('invalid', id(5)), null)
+  assert.equal(calls, 0)
+  assert.deepEqual(await api.quotePriceList(), [
+    { id: 'live', name: 'Current product', billing: '12', cost: 0, sell: 22.123456, quantity: 1, review: false },
+    { id: 'manual', name: 'Manual item', billing: 'one-off', cost: null, sell: null, quantity: 1, review: true },
+  ])
+  const { products: previous, withoutItems } = await api.previousQuoteProducts(company, id(5))
+  assert.deepEqual(withoutItems, [{ id: id(4), quote_number: 'Cust002', status: 'issued', issued_on: '2026-04-01' }])
+  assert.equal(previous.length, 1)
+  assert.equal(previous[0].quote.id, source.id)
+  assert.equal(previous[0].quantity, 30)
+  assert.equal(previous[0].cost, 1.01)
+  assert.equal(calls, 3)
+})
 
 test('monthly billing includes the end month, renewals are annual and one-off costs never recur', () => {
   const monthly = maths.revenueFields(form({ last: '2026-06' }))
@@ -40,7 +119,7 @@ test('monthly billing includes the end month, renewals are annual and one-off co
 })
 test('invalid prices, dates and fractional quantities cannot be saved', () => {
   for (const values of [{ quantity: '0' }, { quantity: '1.5' }, { first: '2026-13' }, { last: '2026-04' },
-    { price: '1.234' }, { price: '' }, { cost: '-2' }, { cycle: 'quarterly' }]) {
+    { price: '1.2345678' }, { price: '' }, { cost: '-2' }, { cycle: 'quarterly' }]) {
     assert.equal(maths.revenueFields(form(values)), null)
   }
 })
@@ -149,15 +228,15 @@ test('editing an existing quote requires a visible company, current status, admi
   assert.equal(stored, null)
 })
 test('won items retain sub-penny prices, signed discounts and unknown costs without overstating profit', () => {
-  const item = maths.revenueFields(form({ price: '10.005', cost: '9.016', quantity: '3', last: '2027-04' }), true)
-  const credit = maths.revenueFields(form({ price: '-0.005', cost: '0', quantity: '1', cycle: 'one-off' }), true)
+  const item = maths.revenueFields(form({ price: '10.005', cost: '9.016', quantity: '3', last: '2027-04' }))
+  const credit = maths.revenueFields(form({ price: '-0.005', cost: '0', quantity: '1', cycle: 'one-off' }))
   assert.deepEqual(maths.revenueTotals([item, credit], '2026-05'), { charge: 3001, cost: 2705, profit: 296, margin: '9.9%' })
   assert.equal(maths.revenueTotals([item, credit], '2027-04').charge, 3002)
   assert.equal(maths.revenueTotals([item], '2027-05').charge, 0)
   assert.deepEqual(maths.revenueTotals([item, { ...credit, cost_pence: null }], '2026-05'),
     { charge: 3001, cost: null, profit: null, margin: '—' })
-  assert.equal(maths.revenueFields(form({ cost: '-1' }), true), null)
-  assert.equal(maths.revenueFields(form({ price: '1.0000001' }), true), null)
+  assert.equal(maths.revenueFields(form({ cost: '-1' })), null)
+  assert.equal(maths.revenueFields(form({ price: '1.0000001' })), null)
 })
 
 test('builder issues one atomic record, protects redacted costs and restricts forecast overrides', async () => {

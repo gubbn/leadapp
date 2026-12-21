@@ -91,7 +91,7 @@ export async function changeRevenue(companyId: string, form: FormData, id?: stri
   const admin = createSupabaseAdminClient()
   if (!admin) return unavailable
   const rows = admin.from(quoteId ? 'quote_revenue_items' : 'customer_revenue')
-  const data = remove ? null : revenueFields(form, !!quoteId)
+  const data = remove ? null : revenueFields(form)
   if (!remove && !data) return 'Check the product, quantity, amounts and billing months.'
   const values = { ...data, ...(quoteId ? {} : { company_id: companyId }), updated_by: account.user.id, revision: randomUUID() }
   if (quoteId && data) {

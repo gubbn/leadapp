@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
+import ProductFields from '@/app/components/ProductFields'
 import ApprovedQuoteBadge from '@/app/components/ApprovedQuoteBadge'
 import { formatCurrency, formatShortDate } from '@/lib/crm'
 import { billed, effectiveEndDate, profitability, revenueAmounts, revenueTotals, type RevenueLine } from '@/lib/customerRevenue'
@@ -11,7 +12,6 @@ import { changeRevenue, customerRevenue } from './revenueActions'
 
 type Company = { id: string; company_name: string }
 const money = (pence: number | null) => pence === null ? '—' : formatCurrency(pence / 100, 2)
-const unit = (pence: number | null) => pence === null ? '' : Number((pence / 100).toFixed(6))
 const cycles = { monthly: 'Monthly', annual: 'Annual', 'one-off': 'One-off' }
 const button = 'rounded-lg bg-stone-900 px-3 py-2 text-sm font-bold text-white hover:bg-stone-700 disabled:opacity-50'
 const field = 'grid gap-1 text-xs font-bold text-stone-600'
@@ -28,7 +28,7 @@ export default function Revenue({ companies, initial }: { companies: Company[]; 
   const [company, select] = useState(() => linked?.company_id ?? companies.find(c => c.id === params.get('company'))?.id ?? '')
   const [month, setMonth] = useState(() => linked?.first_month.slice(0, 7) ?? today())
   const [editing, setEditing] = useState<RevenueLine | 'add' | null>(null)
-  const [cycle, setCycle] = useState<RevenueLine['cycle']>('monthly')
+  const [target, setTarget] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -47,7 +47,7 @@ export default function Revenue({ companies, initial }: { companies: Company[]; 
 
   function edit(item: RevenueLine | 'add' | null) {
     setEditing(item)
-    setCycle(item && item !== 'add' ? item.cycle : 'monthly')
+    setTarget(item && item !== 'add' ? item.company_id : company)
     setError('')
     setNotice('')
   }
@@ -120,33 +120,19 @@ export default function Revenue({ companies, initial }: { companies: Company[]; 
           <legend className="mb-3 font-black">{row ? 'Edit entry' : 'New product or service'}</legend>
           <label className={field + ' sm:col-span-2'}>Customer
             {row ? <><input type="hidden" name="company" value={row.company_id} /><span className="py-3">{names.get(row.company_id)}</span></>
-              : <select name="company" className="form-input" defaultValue={company} required>
+              : <select name="company" className="form-input" value={target} onChange={e => setTarget(e.target.value)} required>
                 <option value="">Select a customer</option>
                 {companies.map(c => <option key={c.id} value={c.id}>{c.company_name}</option>)}
               </select>}
           </label>
-          <label className={field + ' sm:col-span-2'}>Product or service<input className="form-input" name="name" required maxLength={quoted ? 200 : 120}
-            defaultValue={row?.name} placeholder="e.g. Managed IT support" /></label>
-          <label className={field}>Billing frequency<select name="cycle" className="form-input" value={cycle}
-            onChange={e => setCycle(e.target.value as RevenueLine['cycle'])}>
-            {Object.entries(cycles).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
-          <label className={field}>Quantity<input type="number" name="quantity" min={1} max={100000} required defaultValue={row?.quantity ?? 1} className="form-input" /></label>
-          <label className={field}>Cost per unit (£)<input type="number" name="cost" min={0} max={quoted ? 1e7 : 9999999.99}
-            step={quoted ? '0.000001' : '0.01'} required={!quoted} placeholder={quoted ? 'Unknown' : undefined}
-            defaultValue={row ? unit(row.cost_pence) : ''} className="form-input" /></label>
-          <label className={field}>Charge per unit (£)<input type="number" name="price" min={quoted ? -1e7 : 0} max={quoted ? 1e7 : 9999999.99}
-            step={quoted ? '0.000001' : '0.01'} required defaultValue={row ? unit(row.price_pence) : ''} className="form-input" /></label>
-          <label className={field}>{cycle === 'one-off' ? 'Billing month' : 'First billing month'}
-            <input type="month" name="first" required defaultValue={row?.first_month.slice(0,7) ?? month} className="form-input" /></label>
-          <label className={field}>End date (optional)
-            <input type="date" name="end_date" defaultValue={row ? effectiveEndDate(row) : ''} className="form-input" /></label>
+          {target && <ProductFields key={target} mode="revenue" companyId={target} row={row} month={month}
+            lines={lines} editExisting={edit} />}
           <p className="col-span-full text-xs text-stone-600">End dates appear in admin expiry reminders. Recurring charges include the final month. One-offs only count once.</p>
           {quoted && <p className="col-span-full text-sm text-stone-600">These changes affect revenue only. Quote {row?.quote_number} stays as issued.</p>}
           <div className="col-span-full flex flex-wrap items-center justify-end gap-4 text-sm font-bold">
-            {row && <button type="submit" formNoValidate value="remove" className="mr-auto inline-flex items-center gap-2 text-red-700"><Trash2 size={15} /> Delete</button>}
             <button type="button" onClick={() => edit(null)}>Cancel</button>
-            <button type="submit" className={button}>{busy ? 'Saving…' : 'Save entry'}</button>
+            <button type="submit" disabled={!target} className={button}>{busy ? 'Saving…' : 'Save entry'}</button>
+            {row && <button type="submit" formNoValidate value="remove" className="order-first mr-auto inline-flex items-center gap-2 text-red-700"><Trash2 size={15} /> Delete</button>}
           </div>
         </fieldset>
       </form>}

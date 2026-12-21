@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import ProductFields from '@/app/components/ProductFields'
 import { Plus, Trash2 } from 'lucide-react'
 import { money } from '@/lib/quoteBuilder'
 import { formatShortDate } from '@/lib/crm'
@@ -12,9 +13,7 @@ type Quote = {
   id: string; company_id: string; status: string; won_on?: string | null
   one_off_value: number; subscription_value: number
 }
-const label = 'grid gap-1 text-xs font-bold text-stone-600'
 const button = 'inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50'
-const pounds = (value: number | null) => value === null ? '' : Number((value / 100).toFixed(6))
 function billing(item: QuoteProduct) {
   return productBilling.find(b => b.cycle === item.cycle && b.term === item.term)
 }
@@ -138,33 +137,7 @@ export default function QuoteProducts({ quote, disabled }: { quote: Quote; disab
       <form onSubmit={save}>
         <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
           <legend id="product-title" className="mb-3 text-xl font-black">{row ? 'Edit product or service' : 'Add product or service'}</legend>
-          <label className={label + ' sm:col-span-2'}>Product or service
-            <input name="name" className="form-input" defaultValue={row?.name} required maxLength={200} placeholder="e.g. Managed IT support" />
-          </label>
-          <label className={label}>Quantity
-            <input type="number" name="quantity" min={1} max={100000} className="form-input" defaultValue={row?.quantity ?? 1} required />
-          </label>
-          {row?.first_month ? <div className={label}>Billing
-            <input name="billing" type="hidden" value="custom" />
-            <p>{schedule(row)}. Change frequency in Revenue &amp; margins.</p></div> :
-            <label className={label}>Billing
-              <select name="billing" className="form-input" defaultValue={row ? billing(row)?.value : 'one-off'} required>
-                {productBilling.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </label>}
-          <label className={label}>Unit cost (£ ex VAT)
-            <input name="cost" type="number" className="form-input" step="0.000001" min={0} max={1e7} placeholder="Unknown"
-              defaultValue={row ? pounds(row.cost_pence) : ''} />
-          </label>
-          <label className={label}>Unit selling price (£ ex VAT)
-            <input name="price" type="number" className="form-input" step="0.000001" min={-1e7} max={1e7} required
-              defaultValue={row ? pounds(row.price_pence) : ''} />
-          </label>
-          <label className={label + ' sm:col-span-2'}>End date (optional)
-            <input type="date" name="end_date" className="form-input" defaultValue={row ? effectiveEndDate(row) : ''}
-              min={row?.first_month ?? quote.won_on ?? undefined} />
-            <span className="font-normal">An end date overrides the quoted term. Leave blank to use the billing option above.</span>
-          </label>
+          <ProductFields mode="quote" companyId={company_id} quoteId={id} row={row} wonOn={quote.won_on} />
           <p className="col-span-full rounded-lg bg-stone-50 p-3 text-sm leading-5 text-stone-600">
             {won && quote.won_on && 'Changes apply to all linked billing months. '}
             {row ? 'Quote totals and the profit forecast stay unchanged.' : 'If you’ve already entered this charge in customer revenue, adding it here will count it twice when won.'}

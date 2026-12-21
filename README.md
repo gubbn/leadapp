@@ -102,8 +102,8 @@ demo with sample data. It is disabled in production.
 ## Customer revenue
 
 For a fresh installation, start with the core CRM tables and apply these
-scripts in order. Skip installed steps. For an existing installation with
-won-quote revenue, only step 6 is new.
+scripts in order. Skip installed steps. If product expiry reminders are
+already installed, apply only step 7.
 
 1. [docs/quotes.sql](docs/quotes.sql)
 2. [docs/quote-win-values.sql](docs/quote-win-values.sql)
@@ -111,6 +111,7 @@ won-quote revenue, only step 6 is new.
 4. [docs/customer-revenue.sql](docs/customer-revenue.sql)
 5. [docs/won-quote-revenue.sql](docs/won-quote-revenue.sql)
 6. [docs/product-expiries.sql](docs/product-expiries.sql)
+7. [docs/revenue-unit-prices.sql](docs/revenue-unit-prices.sql)
 
 Apply the database change before deploying the app. Configure the server-only
 `SUPABASE_SERVICE_ROLE_KEY` for the [quote builder](docs/quote-builder.md)
@@ -120,6 +121,21 @@ service, quantity, unit cost and unit charge excluding VAT, frequency and first
 billing month. Use **Add product or service** for services the customer
 already has. The optional end date includes the final billing month. End the existing line and
 add a new one for a price change to preserve earlier months.
+
+Select the customer, then use **Quote price list** to search current products
+or **Previous quotes** to copy a saved line from that customer's quotes.
+For **Quotes without products**, follow **Add products** to open the original
+quote in a new tab. After saving the items, use **Refresh quotes**. You can
+also enter everything manually. Review the quantity, unit amounts
+and billing before saving. A fixed monthly term calculates an end date from
+the first billing month. An exact end date overrides it. Unit amounts support
+six decimal places in pounds. Compass rounds each line after multiplying by
+quantity. Leave an unknown cost blank and supply any missing selling price.
+
+Won items already appear in revenue when a win date is recorded. Use
+**Edit the existing revenue entry** to change one. Confirm a separate charge
+only if you want both entries to count. Copying an open quote to revenue
+also creates a separate charge if the quote is subsequently won.
 
 Totals include monthly items, annual renewals in their billing month, and
 one-off items in the selected month. They represent your schedule of charges

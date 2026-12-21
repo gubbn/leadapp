@@ -90,10 +90,21 @@ The builder saves quantities, effective selling prices, costs and terms alongsid
 ### Add items to an existing quote
 
 Open the quote from **Quotes and chases** as a Microsoft 365 administrator.
-In **Products & services**, choose **Add product or service**. Enter quantity,
-unit cost and unit selling price excluding VAT, then select billing and an
-optional end date. Use **Save product** for each item. A missing cost
-leaves profit unknown until an admin supplies it.
+In **Products & services**, choose **Add product or service**. You can enter
+the details manually or use either search option.
+
+- **Quote price list** uses current prices and terms. Check any restricted
+  product is appropriate for this customer.
+- **Previous quotes** searches the same company's other quotes by number,
+  product name or status. Select a saved line to copy its quantity, unit
+  prices and billing without its old dates. For quotes with totals alone,
+  **Add products** opens the quote in a new tab. Save its products there
+  and choose **Refresh quotes** to make them available.
+
+Review the quantity, unit cost and unit selling price excluding VAT, billing
+and optional end date. Use **Save product** for each item. A missing cost
+leaves profit unknown until an admin supplies it. You can use the same
+search options in **Customers → Revenue & margins**.
 
 These lines update the same revenue schedule as builder items. Compare
 the one-off and monthly charges against the original totals. Saving an
