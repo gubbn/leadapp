@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabaseClient'
 import { isRoleAddress, isValidEmail } from '@/lib/marketingImportHelpers'
 import { hasCustomerCompanyTag, readCompanyTags } from '@/lib/companyTags'
 import AppHeader from '@/app/components/AppHeader'
+import { eligibleRows } from '../screen'
 
 type DbRow = Record<string, unknown>
 
@@ -19,6 +20,7 @@ type SavedCampaign = {
 }
 
 type CampaignCompanyLite = {
+  unsubscribed_at: string | null
   id: string
   campaign_id: string
   email_status: string | null
@@ -26,6 +28,7 @@ type CampaignCompanyLite = {
 }
 
 type CampaignCompanyDownload = {
+  unsubscribed_at: string | null
   company_id: string | null
   contact_id: string | null
   email_address_used: string | null
@@ -36,6 +39,7 @@ type CampaignCompanyDownload = {
 
 type SavedCampaignSummary = SavedCampaign & {
   selected_count: number
+  opt_out_count: number
   bounced_count: number
   out_of_office_count: number
   quoted_count: number
@@ -170,7 +174,7 @@ export default function CampaignHistoryPage() {
     for (const chunk of chunks) {
       const { data: historyData, error: historyError } = await supabase
         .from('campaign_companies')
-        .select('id, campaign_id, email_status, outcome')
+        .select('id, campaign_id, email_status, outcome, unsubscribed_at')
         .in('campaign_id', chunk)
 
       if (historyError) {
@@ -210,6 +214,7 @@ export default function CampaignHistoryPage() {
       return {
         ...campaign,
         selected_count: selected,
+        opt_out_count: historyRows.filter(row => row.unsubscribed_at).length,
         bounced_count: bounced,
         out_of_office_count: outOfOffice,
         quoted_count: quoted,
@@ -282,7 +287,7 @@ export default function CampaignHistoryPage() {
       await supabase
         .from('campaign_companies')
         .select(
-          'company_id, contact_id, email_address_used, email_status, outcome, notes',
+          'company_id, contact_id, email_address_used, email_status, outcome, notes, unsubscribed_at',
         )
         .eq('campaign_id', campaign.id)
 
@@ -296,7 +301,6 @@ export default function CampaignHistoryPage() {
     const campaignRows = allCampaignRows.filter(
       (row) => !isSuppressedCampaignDownloadRow(row),
     )
-    const excludedCount = allCampaignRows.length - campaignRows.length
 
     if (allCampaignRows.length === 0) {
       setErrorMessage(`“${campaign.name}” has no saved data to download.`)
@@ -306,7 +310,7 @@ export default function CampaignHistoryPage() {
 
     if (campaignRows.length === 0) {
       setErrorMessage(
-        `“${campaign.name}” has no downloadable records because every saved contact is marked bounced, DNC or Not now.`,
+        `“${campaign.name}” has no downloadable records. All saved contacts are excluded.`,
       )
       setDownloadingId(null)
       return
@@ -333,7 +337,17 @@ export default function CampaignHistoryPage() {
     const companiesById = rowsByStringKey(companyResult.rows, 'id')
     const exportsByContactId = rowsByStringKey(exportResult.rows, 'contact_id')
 
-    const csvRows = campaignRows.map((campaignRow) => {
+    const targets = campaignRows.map(row => ({
+      ...row,
+      email: row.email_address_used || getString(contactsById.get(row.contact_id || '') ?? null, ['email_address', 'email']),
+    }))
+    let ready
+    try {
+      ready = await eligibleRows(targets)
+      if (!ready.length) throw Error('No eligible contacts remain after checking current opt-outs and contact details.')
+    } catch (e) { setErrorMessage((e as Error).message); setDownloadingId(null); return }
+    const excludedCount = allCampaignRows.length - ready.length
+    const csvRows = ready.map((campaignRow) => {
       const contact = campaignRow.contact_id
         ? contactsById.get(campaignRow.contact_id) ?? null
         : null
@@ -343,10 +357,7 @@ export default function CampaignHistoryPage() {
       const exportRow = campaignRow.contact_id
         ? exportsByContactId.get(campaignRow.contact_id) ?? null
         : null
-      const email =
-        campaignRow.email_address_used ||
-        getString(exportRow, ['email', 'email_address']) ||
-        getString(contact, ['email_address', 'email'])
+      const email = campaignRow.email
       const emailDetails = getDownloadEmailDetails(
         campaignRow.email_status,
         campaignRow.notes,
@@ -383,11 +394,11 @@ export default function CampaignHistoryPage() {
 
     downloadCampaignCsv(campaign.name, csvRows)
     setMessage(
-      `Downloaded “${campaign.name}” with ${campaignRows.length} saved contact${
-        campaignRows.length === 1 ? '' : 's'
+      `Downloaded “${campaign.name}” with ${ready.length} eligible contact${
+        ready.length === 1 ? '' : 's'
       }${
         excludedCount
-          ? `; skipped ${excludedCount} bounced, DNC or Not now record${excludedCount === 1 ? '' : 's'}`
+          ? `. Skipped ${excludedCount} excluded or changed record${excludedCount === 1 ? '' : 's'}`
           : ''
       }.`,
     )
@@ -1050,6 +1061,9 @@ export default function CampaignHistoryPage() {
 
                       <td className="px-4 py-3 font-bold">
                         {campaign.selected_count}
+                        {campaign.opt_out_count > 0 && <p className="mt-1 text-xs text-red-700">
+                          {campaign.opt_out_count} opted out
+                        </p>}
                       </td>
 
                       <td className="px-4 py-3">
@@ -1393,6 +1407,7 @@ function getDownloadEmailDetails(
 
 function isSuppressedCampaignDownloadRow(row: CampaignCompanyDownload) {
   return (
+    Boolean(row.unsubscribed_at) ||
     row.email_status?.trim().toLowerCase() === 'bounced' ||
     row.outcome?.trim().toLowerCase() === 'dnc' ||
     row.outcome?.trim().toLowerCase() === 'not_now'

@@ -13,6 +13,8 @@ export async function proxy(request: NextRequest) {
 
   const isPublicRoute =
     pathname === '/login' ||
+    (process.env.NODE_ENV === 'development' && pathname === '/unsubscribe' &&
+      /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(request.headers.get('host') ?? '')) ||
     pathname.startsWith('/auth/') ||
     pathname === '/api/networking/extract' ||
     pathname === '/api/quote-nurture/run' ||

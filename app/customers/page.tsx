@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppHeader from '@/app/components/AppHeader'
 import { formatCurrency, formatShortDate } from '@/lib/crm'
 import { supabase } from '@/lib/supabaseClient'
+import { customerRevenue } from './revenueActions'
+import Revenue from './Revenue'
 
 type Customer = {
   id: string
@@ -21,6 +23,7 @@ type Customer = {
 
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
+  const [revenue, setRevenue] = useState<Awaited<ReturnType<typeof customerRevenue>>>(null)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -28,19 +31,25 @@ export default function CustomersPage() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    const { data, error: loadError } = await supabase
-      .from('companies')
-      .select('id,company_name,industry,location,customer_contract_end,contacts(id),deals(id,annual_value,stage),quotes(id,status)')
-      .or(customerCompanyFilter)
-      .order('company_name')
-    if (loadError) setError(loadError.message)
-    setCustomers((data ?? []) as Customer[])
+    const rows: Customer[] = []
+    for (let start = 0; ; start += 500) {
+      const { data, error: loadError } = await supabase
+        .from('companies')
+        .select('id,company_name,industry,location,customer_contract_end,contacts(id),deals(id,annual_value,stage),quotes(id,status)')
+        .or(customerCompanyFilter)
+        .order('company_name').order('id').range(start, start + 499)
+      if (loadError) { setError(loadError.message); break }
+      rows.push(...data as Customer[])
+      if (data.length < 500) break
+    }
+    setCustomers(rows)
     setLoading(false)
   }, [])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load()
+    void customerRevenue().then(setRevenue).catch(() => setRevenue(null))
   }, [load])
 
   const visibleCustomers = useMemo(() => {
@@ -68,6 +77,7 @@ export default function CustomersPage() {
           <Metric label="Won annual value" value={formatCurrency(annualValue)} />
           <Metric label="Open quotes" value={openQuotes} urgent={openQuotes > 0} />
         </div>
+        {!loading && revenue && <Revenue companies={customers} initial={revenue} />}
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
           <label className="block max-w-xl">
             <span className="text-xs font-black uppercase tracking-wide text-stone-500">Search customers</span>

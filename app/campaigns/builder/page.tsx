@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import { isRoleAddress, isValidEmail } from '@/lib/marketingImportHelpers'
 import AppHeader from '@/app/components/AppHeader'
+import { eligibleRows, screenTargets } from '../screen'
+import { campaignFooter } from '../MarketingPreference'
 import {
   hasAnyCompanyTag,
   hasCustomerCompanyTag,
@@ -408,7 +410,15 @@ export default function CampaignBuilderPage() {
       }
     })
 
-    setRows(enrichedRows.map(addCampaignStatuses))
+    try {
+      const checks = await screenTargets(enrichedRows)
+      const eligible = enrichedRows.filter((_, i) => !checks[i].optedOut)
+      setRows(eligible.map(addCampaignStatuses))
+      if (eligible.length < enrichedRows.length) setMessage(`Excluded ${enrichedRows.length - eligible.length} marketing opt-outs.`)
+    } catch (e) {
+      setRows([])
+      setErrorMessage((e as Error).message)
+    }
     setLoading(false)
   }
 
@@ -429,7 +439,7 @@ export default function CampaignBuilderPage() {
     setLastSavedCampaignId(null)
   }
 
-  function downloadOnly() {
+  async function downloadOnly() {
     const cleanedCampaignName = campaignName.trim()
 
     if (!cleanedCampaignName) {
@@ -444,13 +454,14 @@ export default function CampaignBuilderPage() {
 
     setMessage('')
     setErrorMessage('')
-    downloadCsvRows(cleanedCampaignName, filteredRows)
-
-    setMessage(
-      `Downloaded "${cleanedCampaignName}" with ${filteredRows.length} contact${
-        filteredRows.length === 1 ? '' : 's'
-      }. This was not saved to campaign history.`,
-    )
+    setSavingCampaign(true)
+    try {
+      const ready = await eligibleRows(filteredRows)
+      if (!ready.length) throw Error('No eligible contacts remain. Refresh to check contact preferences.')
+      downloadCsvRows(cleanedCampaignName, ready)
+      setMessage(`Downloaded "${cleanedCampaignName}" with ${ready.length} eligible contacts. Skipped ${filteredRows.length - ready.length}. This was not saved to campaign history.`)
+    } catch (e) { setErrorMessage((e as Error).message) }
+    finally { setSavingCampaign(false) }
   }
 
   async function saveCampaignAndMaybeDownload(shouldDownload: boolean) {
@@ -478,16 +489,18 @@ export default function CampaignBuilderPage() {
     setErrorMessage('')
     setLastSavedCampaignId(null)
 
+    let eligible: CampaignRow[]
+    try {
+      eligible = await eligibleRows(selectedCampaignRows)
+      if (!eligible.length) throw Error('No eligible contacts remain. Refresh to check contact preferences.')
+    } catch (e) { setErrorMessage((e as Error).message); setSavingCampaign(false); return }
+    const companies = new Set(eligible.map(row => row.company_id)).size
     const { data: campaignData, error: campaignError } = await supabase
       .from('campaigns')
       .insert({
         name: cleanedCampaignName,
         campaign_name: cleanedCampaignName,
-        description: campaignDetails.trim() || `Created from campaign builder with ${filteredRows.length} exported contact${
-          filteredRows.length === 1 ? '' : 's'
-        } and ${selectedCompanyCount} selected compan${
-          selectedCompanyCount === 1 ? 'y' : 'ies'
-        }.`,
+        description: campaignDetails.trim() || `Created in Campaign Builder with ${eligible.length} eligible contacts across ${companies} companies.`,
       })
       .select('id, name, campaign_name')
       .single()
@@ -498,7 +511,7 @@ export default function CampaignBuilderPage() {
       return
     }
 
-    const campaignCompanyPayload = selectedCampaignRows.map((row) => ({
+    const campaignCompanyPayload = eligible.map((row) => ({
       campaign_id: campaignData.id,
       company_id: row.company_id,
       contact_id: row.contact_id || null,
@@ -521,18 +534,17 @@ export default function CampaignBuilderPage() {
       return
     }
 
-    if (shouldDownload) {
-      downloadCsvRows(cleanedCampaignName, filteredRows)
-    }
-
     setLastSavedCampaignId(campaignData.id)
-    setMessage(
-      `Saved "${cleanedCampaignName}" with ${selectedCampaignRows.length} contact${
-        selectedCampaignRows.length === 1 ? '' : 's'
-      } across ${selectedCompanyCount} compan${
-        selectedCompanyCount === 1 ? 'y' : 'ies'
-      }${shouldDownload ? ', then downloaded the CSV' : ''}.`,
-    )
+    let notice = `Saved "${cleanedCampaignName}" with ${eligible.length} contacts across ${companies} companies.`
+    if (shouldDownload) {
+      try {
+        const ready = await eligibleRows(eligible)
+        if (!ready.length) throw Error('No eligible contacts remain.')
+        downloadCsvRows(cleanedCampaignName, ready)
+        notice += ` Downloaded ${ready.length} eligible contacts.`
+      } catch (e) { setErrorMessage('The campaign was saved. Download failed. ' + (e as Error).message) }
+    }
+    setMessage(notice)
 
     setSavingCampaign(false)
   }
@@ -639,7 +651,17 @@ export default function CampaignBuilderPage() {
                 Filter by contact age, time since the last campaign, company
                 size, industry, location, tags and email quality. Customers and
                 quoted companies are excluded by default.
+                Each download checks current opt-outs and skips invalid or changed addresses.
               </p>
+              <div className="mt-3 rounded-xl bg-stone-50 p-3 text-sm text-stone-700">
+                <strong>Reply-to footer</strong>
+                <p className="mt-1 select-all">{campaignFooter}</p>
+                <button type="button" className="mt-2 text-xs font-bold text-red-700 underline"
+                  onClick={async () => {
+                    try { await navigator.clipboard.writeText(campaignFooter); setMessage('Footer copied. Paste it into your campaign email and use a monitored reply address.') }
+                    catch { setErrorMessage('Select and copy the footer text manually.') }
+                  }}>Copy footer</button>
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -654,7 +676,7 @@ export default function CampaignBuilderPage() {
               <button
                 type="button"
                 onClick={downloadOnly}
-                disabled={filteredRows.length === 0 || !campaignName.trim()}
+                disabled={savingCampaign || filteredRows.length === 0 || !campaignName.trim()}
                 className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-bold hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Download only

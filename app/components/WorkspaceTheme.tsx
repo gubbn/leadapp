@@ -17,7 +17,7 @@ export default function WorkspaceTheme({ children }: { children: ReactNode }) {
   const theme = preference?.userId === userId ? preference?.theme ?? 'light' : 'light'
 
   useEffect(() => {
-    if (window.location.pathname === '/login') return
+    if (['/login', '/unsubscribe'].includes(window.location.pathname)) return
     let cancelled = false
     void browserSession().then(session => {
       if (cancelled || !session) return

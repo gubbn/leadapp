@@ -6,6 +6,9 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
+import MarketingPreference from '@/app/campaigns/MarketingPreference'
+import { recordStaffOptOut } from '@/app/campaigns/preferences'
+import { screenTargets } from '@/app/campaigns/screen'
 
 type Contact = {
   id: string
@@ -77,6 +80,7 @@ function ContactsContent() {
   const searchParams = useSearchParams()
 
   const [contacts, setContacts] = useState<Contact[]>([])
+  const [optedOut, setOptedOut] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -186,6 +190,10 @@ function ContactsContent() {
       }
     })
 
+    try {
+      const checks = await screenTargets(normalisedContacts.map(c => ({ contact_id: c.id, company_id: null, email: c.email })))
+      setOptedOut(normalisedContacts.filter((_, i) => checks[i].optedOut).map(c => c.id))
+    } catch { setErrorMessage('Could not check marketing opt-outs. Refresh before using this list.') }
     setContacts(normalisedContacts)
     setLoading(false)
   }
@@ -437,6 +445,15 @@ function ContactsContent() {
                         {contact.email || 'No email'}
                         {contact.telephone ? ` · ${contact.telephone}` : ''}
                       </p>
+                      <div className="mt-3">
+                        <MarketingPreference email={contact.email ?? ''} optedOut={optedOut.includes(contact.id)}
+                          save={async () => {
+                            const message = await recordStaffOptOut(contact.id, contact.email ?? '')
+                            if (!message) setOptedOut(current => [...new Set([...current, ...contacts.filter(c =>
+                              c.email?.trim().toLowerCase() === contact.email?.trim().toLowerCase()).map(c => c.id)])])
+                            return message
+                          }} />
+                      </div>
 
                       <div className="mt-3 flex flex-wrap gap-2">
                         <InfoPill>{contact.size_band || 'unknown'}</InfoPill>

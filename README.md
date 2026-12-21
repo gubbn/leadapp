@@ -80,6 +80,39 @@ The Azure app registration needs Microsoft Graph `Mail.Send` application
 permission with admin consent. Open `/automation` in the app to check setup and
 send a controlled test email. Keep the Supabase service role key server-side.
 
+## Campaign opt-outs by email
+
+Apply [docs/campaign-opt-outs.sql](docs/campaign-opt-outs.sql) after
+[docs/campaign-automation.sql](docs/campaign-automation.sql). Set a monitored
+reply address when sending. In Campaign Builder, choose **Copy footer** and
+paste the text into the mail merge. Recipients can reply directly to the sender.
+
+When someone asks to stop marketing, find the sender in **Contacts** or the
+saved campaign and choose **Unsubscribe from marketing**. Confirm the address.
+Compass records the staff member and date. Recording the request from the
+campaign also records its source. The contact and matching email addresses are
+excluded from new lists and repeat downloads. General contact permissions and
+other people at the company stay unchanged. Refresh any previously exported
+CSV before sending by downloading it again. No inbox monitoring is required
+by Compass itself. A staff member must process each reply.
+
+In development, `/unsubscribe?preview=1` on localhost has a resettable staff
+demo with sample data. It is disabled in production.
+
+## Customer revenue
+
+Apply [docs/customer-revenue.sql](docs/customer-revenue.sql). Microsoft 365
+administrators can open **Customers → Revenue & margins**. Enter a product or
+service, quantity, unit cost and unit charge excluding VAT, frequency and first
+billing month. The optional last month is inclusive. End the existing line and
+add a new one for a price change to preserve earlier months.
+
+Totals include monthly items, annual renewals in their billing month, and
+one-off items in the selected month. They represent your schedule of charges
+and costs. Gross margin divides total gross profit by total charges. An em
+dash indicates no charges. Run `node --test scripts/test-customer-tools.mjs`
+to test campaign preferences, permissions and billing calculations.
+
 ## Customer onboarding
 
 Run [docs/customer-onboarding.sql](docs/customer-onboarding.sql) in the Compass

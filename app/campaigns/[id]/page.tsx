@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
+import MarketingPreference from '../MarketingPreference'
+import { recordStaffOptOut } from '../preferences'
+import { screenTargets } from '../screen'
 
 type DbRow = Record<string, unknown>
 
@@ -52,6 +55,7 @@ export default function CampaignDetailPage() {
 
   const [campaign, setCampaign] = useState<DbRow | null>(null)
   const [rows, setRows] = useState<CampaignCompanyView[]>([])
+  const [optedOut, setOptedOut] = useState<string[]>([])
   const [contactColumnKeys, setContactColumnKeys] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [savingId, setSavingId] = useState<string | null>(null)
@@ -275,6 +279,16 @@ export default function CampaignDetailPage() {
       initialNotes[row.id] = getString(row.raw, ['notes'])
     })
 
+    try {
+      const checks = await screenTargets(viewRows.map(row => ({
+        contact_id: getString(row.raw, ['contact_id']), company_id: getString(row.raw, ['company_id']),
+        email: getString(row.raw, ['email_address_used']) || getContactEmail(row.contact ?? {}),
+      })))
+      setOptedOut(viewRows.filter((row, i) => row.raw.unsubscribed_at || checks[i].optedOut).map(row => row.id))
+    } catch {
+      setOptedOut(viewRows.filter(row => row.raw.unsubscribed_at).map(row => row.id))
+      warnings.push('Could not check all marketing preferences. Refresh before using this list.')
+    }
     setRows(viewRows)
     setNoteDrafts(initialNotes)
     setContactColumnKeys(Array.from(contactKeys))
@@ -833,6 +847,7 @@ export default function CampaignDetailPage() {
           <>
             <div className="grid gap-4 md:grid-cols-6">
               <SummaryCard label="Selected" value={stats.selected} />
+              <SummaryCard label="Marketing opt-outs" value={optedOut.length} />
               <SummaryCard label="Sent" value={stats.sent} />
               <SummaryCard
                 label="Bounced"
@@ -992,6 +1007,7 @@ export default function CampaignDetailPage() {
                       filteredRows.map((row) => {
                         const companyId = getString(row.raw, ['company_id'])
                         const emailStatus = getEmailStatus(row)
+                        const marketingEmail = getString(row.raw, ['email_address_used']) || getContactEmail(row.contact ?? {})
                         const effectiveOutcome = getEffectiveOutcome(row)
                         const form = contactForms[row.id] || emptyContactForm
 
@@ -1044,6 +1060,17 @@ export default function CampaignDetailPage() {
                               {getString(row.raw, ['email_address_used']) ||
                                 getContactEmail(row.contact || {}) ||
                                 '-'}
+                              <div className="mt-2">
+                                <MarketingPreference email={marketingEmail} optedOut={optedOut.includes(row.id)}
+                                  save={async () => {
+                                    const error = await recordStaffOptOut(getString(row.raw, ['contact_id']), marketingEmail, campaignId)
+                                    if (!error) setOptedOut(current => [...new Set([...current, ...rows.filter(r =>
+                                      r.raw.contact_id === row.raw.contact_id ||
+                                      (getString(r.raw, ['email_address_used']) || getContactEmail(r.contact ?? {})).trim().toLowerCase() === marketingEmail.trim().toLowerCase()
+                                    ).map(r => r.id)])])
+                                    return error
+                                  }} />
+                              </div>
                             </td>
 
                             <td className="px-4 py-4">
@@ -1202,8 +1229,9 @@ export default function CampaignDetailPage() {
 
                               <div className="mt-4 border-t border-stone-200 pt-4">
                                 <p className="text-[10px] font-black uppercase tracking-wide text-stone-500">
-                                  Contact preference
+                                  General contact restrictions
                                 </p>
+                                <p className="mt-1 text-xs text-stone-500">DNC also affects the company and service emails. For marketing replies, use the unsubscribe button beside the email address.</p>
 
                                 <button
                                   type="button"
