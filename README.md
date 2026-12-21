@@ -102,8 +102,8 @@ demo with sample data. It is disabled in production.
 ## Customer revenue
 
 For a fresh installation, start with the core CRM tables and apply these
-scripts in order. Skip installed steps. If product expiry reminders are
-already installed, apply only step 7.
+scripts in order. Skip installed steps. If revenue unit prices are
+already installed, apply only step 8.
 
 1. [docs/quotes.sql](docs/quotes.sql)
 2. [docs/quote-win-values.sql](docs/quote-win-values.sql)
@@ -112,6 +112,7 @@ already installed, apply only step 7.
 5. [docs/won-quote-revenue.sql](docs/won-quote-revenue.sql)
 6. [docs/product-expiries.sql](docs/product-expiries.sql)
 7. [docs/revenue-unit-prices.sql](docs/revenue-unit-prices.sql)
+8. [docs/one-off-revenue.sql](docs/one-off-revenue.sql)
 
 Apply the database change before deploying the app. Configure the server-only
 `SUPABASE_SERVICE_ROLE_KEY` for the [quote builder](docs/quote-builder.md)
@@ -122,6 +123,10 @@ service, quantity, unit cost and unit charge excluding VAT, frequency and first
 billing month. Use **Add product or service** for services the customer
 already has. The optional end date includes the final billing month. End the existing line and
 add a new one for a price change to preserve earlier months.
+
+For installation work, hardware or another single charge, choose **One-off**
+under **Billing frequency**. Select the billing month and save. An optional
+expiry date schedules a reminder without extending billing.
 
 Use **Quote price list** to search current products
 or **Previous quotes** to copy a saved line from that customer's quotes.
@@ -153,7 +158,13 @@ directory total covers the customers in the directory.
 Open **Customers → Customer dashboard** for monthly charges, direct spend,
 gross profit and overall gross margin. These totals also include won quote
 items awaiting customer conversion. Follow missing cost links to complete
-the figures. The expiry list defaults to the next 90 days from today,
+the figures. **Customer breakdown** starts with the highest gross profit
+in pounds for the selected billing month. Select a heading to sort by
+customer, spend, charges, gross profit or percentage margin. Select it
+again to reverse the order. Customers with missing costs still show charges.
+Select a customer to review their entries for that month.
+
+The expiry list defaults to the next 90 days from today,
 independently of the selected billing month. Use **Edit details** on a
 customer profile for the main contract end date. Set individual end dates
 under **Revenue & margins** for services, products and support. The contract
@@ -183,6 +194,8 @@ in the warranty panel for Microsoft administrators.
 
 Run `node --test scripts/test-customer-tools.mjs scripts/test-product-expiries.mjs`
 to test campaign preferences, permissions and billing calculations.
+On the test database, run [scripts/test-one-off-revenue.sql](scripts/test-one-off-revenue.sql)
+to verify the billing constraints using a temporary table.
 
 ## Customer onboarding
 

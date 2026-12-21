@@ -150,29 +150,54 @@ export type CustomerExpiry = {
   end: string
 }
 
+export type CustomerSummary = ReturnType<typeof profitability> & { id: string; name: string; billed: boolean }
+export type SummaryColumn = 'name' | 'cost' | 'charge' | 'profit' | 'margin'
+
+export function sortCustomerSummaries(rows: CustomerSummary[], column: SummaryColumn, descending: boolean) {
+  const direction = descending ? -1 : 1
+  const names = new Intl.Collator('en-GB', { sensitivity: 'base', numeric: true })
+  function amount(row: CustomerSummary, field: Exclude<SummaryColumn, 'name'>) {
+    if (field === 'margin') return row.profit !== null && row.charge > 0 ? row.profit / row.charge : null
+    return row[field]
+  }
+  return [...rows].sort((a, b) => {
+    const byName = names.compare(a.name, b.name) || a.id.localeCompare(b.id)
+    if (column === 'name') return direction * byName
+    // Keep accounts without a bill and unknown figures below comparable amounts, even for losses.
+    if (a.billed !== b.billed) return a.billed ? -1 : 1
+    const left = amount(a, column)
+    const right = amount(b, column)
+    if (left === null || right === null) return left === right ? byName : left === null ? 1 : -1
+    return direction * (left - right) || byName
+  })
+}
+
 // The dashboard needs aggregate finances and renewal links, never the underlying price list.
 export function revenueOverview(customers: RevenueCustomer[], lines: RevenueLine[], month: string) {
-  const names = new Map(customers.map(c => [c.id, c.company_name]))
+  const groups = new Map<string, { name: string; items: RevenueLine[] }>()
   const expiries: CustomerExpiry[] = []
-  const incomplete = new Map<string, string>()
-  const billing = new Set<string>()
   for (const customer of customers) {
+    groups.set(customer.id, { name: customer.company_name, items: [] })
     if (customer.customer_contract_end) expiries.push({
       companyId: customer.id, company: customer.company_name, name: 'Customer contract', end: customer.customer_contract_end,
     })
   }
   for (const line of lines) {
     // A won quote can start billing before its lead completes onboarding.
-    const company = names.get(line.company_id) ?? line.company_name ?? 'Unnamed company'
+    const group = groups.get(line.company_id)
+    const company = group?.name ?? line.company_name ?? 'Unnamed company'
     const end = effectiveEndDate(line)
     if (end) expiries.push({ companyId: line.company_id, company, itemId: line.id, name: line.name, end })
     if (!billed(line, month)) continue
-    billing.add(line.company_id)
-    if (line.cost_pence === null) incomplete.set(line.company_id, company)
+    if (group) group.items.push(line)
+    else groups.set(line.company_id, { name: company, items: [line] })
   }
+  const breakdown: CustomerSummary[] = Array.from(groups, ([id, { name, items }]) => ({
+    id, name, billed: items.length > 0, ...revenueTotals(items, month),
+  }))
   expiries.sort((a, b) => a.end.localeCompare(b.end) || a.company.localeCompare(b.company) || a.name.localeCompare(b.name))
   return {
-    total: revenueTotals(lines, month), billedCompanies: billing.size, expiries,
-    missingCosts: Array.from(incomplete, ([id, name]) => ({ id, name })),
+    total: revenueTotals(lines, month), billedCompanies: breakdown.filter(row => row.billed).length, expiries, breakdown,
+    missingCosts: breakdown.filter(row => row.cost === null).map(({ id, name }) => ({ id, name })),
   }
 }

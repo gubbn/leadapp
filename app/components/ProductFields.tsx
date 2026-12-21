@@ -87,11 +87,11 @@ export default function ProductFields(props: Props) {
         <input type="month" name="first" required value={first} onChange={e => setFirst(e.target.value)} className="form-input" />
       </label>
     </>}
-    <label className={field + (revenue ? '' : ' sm:col-span-2')}>End date (optional)
+    <label className={field + (revenue ? '' : ' sm:col-span-2')}>{selected.cycle === 'one-off' ? 'Expiry date (optional)' : 'End date (optional)'}
       <input type="date" name="end_date" className="form-input" value={end ?? calculatedEnd}
         min={revenue ? (first ? first + '-01' : undefined) : row?.first_month ?? props.wonOn ?? undefined}
         onChange={e => setEnd(e.target.value || undefined)} />
-      {(!revenue || calculatedEnd) && <span className="font-normal">
+      {selected.cycle === 'one-off' ? <span className="font-normal">Charged once. An expiry date only adds a reminder.</span> : (!revenue || calculatedEnd) && <span className="font-normal">
         {calculatedEnd ? 'Based on the first billing month unless overridden.' : 'An end date overrides the billing term.'}
       </span>}
     </label>

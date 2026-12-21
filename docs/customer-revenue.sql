@@ -9,7 +9,9 @@ create table if not exists public.customer_revenue (
   cost_pence bigint not null check (cost_pence between 0 and 999999999),
   price_pence bigint not null check (price_pence between 0 and 999999999),
   first_month date not null check (extract(day from first_month) = 1),
-  last_month date check (extract(day from last_month) = 1 and last_month >= first_month and cycle <> 'one-off'),
+  last_month date constraint customer_revenue_check check (
+    last_month is null or (cycle <> 'one-off' and extract(day from last_month) = 1 and last_month >= first_month)
+  ),
   updated_by uuid references auth.users(id) on delete set null,
   revision uuid not null default gen_random_uuid()
 );

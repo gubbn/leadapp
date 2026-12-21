@@ -4,6 +4,7 @@ import AppHeader from '@/app/components/AppHeader'
 import { warrantyToday } from '@/lib/warrantyImportHelpers'
 import { customerDashboard } from '../revenueActions'
 import RevenueTotals from '../RevenueTotals'
+import CustomerBreakdown from './CustomerBreakdown'
 import Expiries from './Expiries'
 
 export const metadata = { title: 'Customer dashboard' }
@@ -54,6 +55,7 @@ export default async function CustomerDashboardPage({ searchParams }: {
           </div>}
           <p className="text-xs leading-5 text-stone-600">Includes scheduled products, services and won quote items, even when onboarding is pending. Gross margin is total gross profit divided by total charges.</p>
         </section>
+        <CustomerBreakdown rows={data.breakdown} month={month} />
         <Expiries rows={data.expiries} today={today} />
       </>}
     </div>

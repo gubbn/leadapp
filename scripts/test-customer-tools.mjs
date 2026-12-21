@@ -428,6 +428,57 @@ test('dashboard weights margin by charges, includes contract and item expiries a
   const later = maths.revenueOverview(accounts, rows, '2027-01')
   assert.deepEqual(later.total, { charge: 18000, cost: null, profit: null, margin: '—' })
   assert.deepEqual(later.missingCosts, [{ id: alex, name: 'Deferred' }])
+  assert.deepEqual(later.breakdown, [
+    { id: company, name: 'A', billed: true, charge: 9000, cost: 8000, profit: 1000, margin: '11.1%' },
+    { id: sam, name: 'B', billed: false, charge: 0, cost: 0, profit: 0, margin: '—' },
+    { id: alex, name: 'Deferred', billed: true, charge: 9000, cost: null, profit: null, margin: '—' },
+  ])
+})
+
+test('customer ranking sorts numerically, distinguishes margin from profit and handles losses and missing costs', () => {
+  const summary = (name, cost, charge, billed = true) => ({ id: name, name, billed, ...maths.profitability(cost, charge) })
+  const rows = [
+    summary('Missing', null, 4000), summary('Big', 88000, 100000), summary('Loss', 700, 300),
+    summary('Small', 1000, 2000), summary('Inactive', 0, 0, false), summary('Free', 50, 0),
+  ]
+  const order = (key, desc = true) => maths.sortCustomerSummaries(rows, key, desc).map(r => r.name)
+  assert.deepEqual(order('profit'), ['Big', 'Small', 'Free', 'Loss', 'Missing', 'Inactive'])
+  assert.deepEqual(order('profit', false), ['Loss', 'Free', 'Small', 'Big', 'Missing', 'Inactive'])
+  assert.deepEqual(order('margin'), ['Small', 'Big', 'Loss', 'Free', 'Missing', 'Inactive'])
+  assert.deepEqual(order('charge'), ['Big', 'Missing', 'Small', 'Loss', 'Free', 'Inactive'])
+  assert.deepEqual(order('cost', false), ['Free', 'Loss', 'Small', 'Big', 'Missing', 'Inactive'])
+  assert.deepEqual(order('name', false), ['Big', 'Free', 'Inactive', 'Loss', 'Missing', 'Small'])
+  assert.equal(rows[0].name, 'Missing')
+  const tied = [summary('A', 99999, 100000), summary('B', 99998, 100000)]
+  assert.equal(tied[0].margin, tied[1].margin)
+  assert.equal(maths.sortCustomerSummaries(tied, 'margin', true)[0].name, 'B')
+})
+
+test('manual one-off saves without a recurring last month and contributes to exactly one customer bill', async () => {
+  const client = fetch => createClient('https://fixture.invalid', 'test', { global: { fetch }, auth: { persistSession: false } })
+  const visible = client(async () => Response.json([{ id: company }]))
+  let saved
+  const admin = client(async (request, options) => {
+    assert.ok(new URL(request).pathname.endsWith('/customer_revenue'))
+    assert.equal(options.method, 'POST')
+    saved = JSON.parse(options.body)
+    return Response.json([{ id: id(4) }])
+  })
+  const api = load('app/customers/revenueActions', { ...revenueModules, '@/lib/authPolicy': load('lib/authPolicy'),
+    '@/lib/userSettingsServer': { getSettingsAccount: async () => ({ user: { id: sam }, direct: { administrator: true }, supabase: visible }) },
+    '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => admin },
+  })
+  for (const end_date of ['', '2027-02-03']) {
+    assert.equal(await api.changeRevenue(company, form({ cycle: 'one-off', first: '2026-12', end_date, price: '10.005', cost: '7' })), '')
+    assert.equal(saved.cycle, 'one-off')
+    assert.equal(saved.last_month, null)
+    assert.equal(saved.end_date, end_date || null)
+    const customers = [{ id: company, company_name: 'A' }]
+    const inMonth = maths.revenueOverview(customers, [saved], '2026-12')
+    assert.deepEqual(inMonth.breakdown[0], { id: company, name: 'A', billed: true, charge: 2001, cost: 1400, profit: 601, margin: '30.0%' })
+    assert.equal(maths.revenueOverview(customers, [saved], '2027-01').breakdown[0].charge, 0)
+    assert.equal(maths.scheduledValues(customers, [saved], '2026-12').total, 2001)
+  }
 })
 
 test('profile reads are scoped on the server and the customer directory receives only scheduled values', async () => {
@@ -460,6 +511,9 @@ test('profile reads are scoped on the server and the customer directory receives
   assert.deepEqual(await api.customerValues(), { first: '2026-12', last: '2027-11', byCustomer: { [company]: 26000, [sam]: 24000 }, total: 50000 })
   const dashboard = await api.customerDashboard('2026-12')
   assert.equal(dashboard.total.charge, 6000)
+  assert.deepEqual(dashboard.breakdown.map(row => [row.id, row.cost, row.charge, row.profit, row.margin]), [
+    [company, 2000, 4000, 2000, '50.0%'], [sam, 1000, 2000, 1000, '50.0%'],
+  ])
   assert.equal('lines' in dashboard, false)
 })
 
