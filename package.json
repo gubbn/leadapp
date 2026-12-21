@@ -11,6 +11,7 @@
     "lint": "eslint",
     "quotes:import": "node scripts/import-quote-catalogue.mjs",
     "test:quotes": "node --test scripts/test-quotes.mjs",
+    "test:onboarding": "node --test scripts/test-onboarding.mjs",
     "test:auth": "node --test scripts/test-auth-policy.mjs scripts/test-auth-routes.mjs"
   },
   "dependencies": {

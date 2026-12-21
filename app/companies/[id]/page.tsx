@@ -321,6 +321,11 @@ export default function CompanyDetailPage() {
             <p className="mt-5 text-base leading-7 text-stone-600">
               View the company details, linked contacts and campaign activity.
             </p>
+            {company && relationshipStatus === 'customer' && (
+              <Link href={`/onboarding?company=${company.id}`} className="mt-5 inline-flex rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700">
+                Customer onboarding →
+              </Link>
+            )}
           </div>
         </div>
       </section>

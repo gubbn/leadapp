@@ -79,6 +79,41 @@ The Azure app registration needs Microsoft Graph `Mail.Send` application
 permission with admin consent. Open `/automation` in the app to check setup and
 send a controlled test email. Keep the Supabase service role key server-side.
 
+## Customer onboarding
+
+Run [docs/customer-onboarding.sql](docs/customer-onboarding.sql) in the Compass
+Supabase SQL editor after the CRM and [company tags](docs/company-tags.sql)
+scripts. It creates a shared checklist for each customer when onboarding starts.
+People who can see the company in Compass can see and update its checklist.
+
+Configure Microsoft 365 sending and the Supabase service role key as described
+above. Set `NEXT_PUBLIC_APP_URL` to the HTTPS address engineers use for Compass.
+Set `ONBOARDING_ENGINEERS` to a shared engineering mailbox, a distribution list,
+or a comma-separated list of approved addresses to choose from. For example,
+`ONBOARDING_ENGINEERS=engineering@example.com,projects@example.com`. Restart the
+app after server setting changes and rebuild when changing the public URL.
+
+Open **Relationships → Customer onboarding**, or use **Customer onboarding**
+on a customer record. Select an active contact, engineering inbox and target
+completion date. Review the welcome email and edit the jobs to match the agreed
+services. Do not include passwords or access codes. The templates are in
+[`lib/onboarding.ts`](lib/onboarding.ts).
+
+**Start onboarding** saves one checklist per company and immediately submits two
+separate emails. The customer receives the welcome message and target date.
+The selected engineering inbox receives the jobs and a link to the shared
+checklist. Engineers sign in to Compass to tick or reopen jobs. Checking the last
+job marks the work complete. Refresh to see updates made by colleagues.
+
+Compass records Microsoft 365 acceptance for each email. If a result is
+unconfirmed, check the sender's Sent Items before using **Retry email** to avoid
+sending a duplicate. For an interrupted send, refresh after two minutes. A retry
+uses the original address and checks the current contact permissions or approved
+engineering inbox again. Accepted messages cannot be resent from this screen.
+
+Run `npm run test:onboarding` to exercise the workflow with simulated mail and
+database clients.
+
 ## AI social content
 
 The social planner sends its five weekly briefs to the server, which generates

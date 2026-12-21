@@ -58,6 +58,7 @@ export default function CustomersPage() {
           <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Customer zone</p>
           <h1 className="mt-4 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Every customer, in one place.</h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Won accounts pulled from the company relationship status, with their contacts, revenue and open quotes.</p>
+          <Link href="/onboarding" className="mt-5 inline-flex rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700">Customer onboarding →</Link>
         </div>
       </section>
       <section className="mx-auto max-w-7xl px-4 py-8">

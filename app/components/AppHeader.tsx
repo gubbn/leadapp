@@ -12,6 +12,7 @@ import {
   BriefcaseBusiness,
   Building2,
   ChevronDown,
+  ClipboardCheck,
   CircleGauge,
   ContactRound,
   FileSearch,
@@ -58,11 +59,12 @@ const menus: MenuGroup[] = [
   {
     label: 'Relationships',
     description: 'Companies, people and prospecting',
-    match: ['/companies', '/customers', '/contacts', '/networking', '/add', '/import', '/cleanup', '/duplicates', '/location-research', '/prospecting'],
+    match: ['/companies', '/customers', '/onboarding', '/contacts', '/networking', '/add', '/import', '/cleanup', '/duplicates', '/location-research', '/prospecting'],
     icon: UsersRound,
     items: [
       { href: '/companies', label: 'Companies', description: 'Business records and context', icon: Building2 },
       { href: '/customers', label: 'Customers', description: 'Won customer accounts', icon: Handshake },
+      { href: '/onboarding', label: 'Customer onboarding', description: 'Welcome emails and engineering jobs', icon: ClipboardCheck },
       { href: '/contacts', label: 'Contacts', description: 'People and follow-ups', icon: ContactRound },
       { href: '/prospecting', label: 'Prospecting queue', description: 'Research and qualify leads', icon: Radar },
       { href: '/networking', label: 'Little black book', description: 'People met and where', icon: Network },
