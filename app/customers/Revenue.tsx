@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import ApprovedQuoteBadge from '@/app/components/ApprovedQuoteBadge'
-import { formatCurrency } from '@/lib/crm'
-import { billed, profitability, revenueAmounts, revenueTotals, type RevenueLine } from '@/lib/customerRevenue'
+import { formatCurrency, formatShortDate } from '@/lib/crm'
+import { billed, effectiveEndDate, profitability, revenueAmounts, revenueTotals, type RevenueLine } from '@/lib/customerRevenue'
 import { changeRevenue, customerRevenue } from './revenueActions'
 
 type Company = { id: string; company_name: string }
@@ -55,7 +55,7 @@ export default function Revenue({ companies, initial }: { companies: Company[]; 
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const remove = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'remove'
-    if (busy || (remove && !window.confirm('Delete this product or service from all months? To keep history, set a last month instead.'))) return
+    if (busy || (remove && !window.confirm('Delete this product or service from all months? To keep history, set an end date instead.'))) return
     const id = String(form.get('company'))
     setBusy(true)
     setError('')
@@ -78,10 +78,11 @@ export default function Revenue({ companies, initial }: { companies: Company[]; 
     finally { setBusy(false) }
   }
 
-  return <details id="revenue" open={!!quoteId} className="mt-6 rounded-2xl border border-stone-200 bg-white shadow-sm">
+  return <details id="revenue" open={!!quoteId || params.has('company')} className="mt-6 rounded-2xl border border-stone-200 bg-white shadow-sm">
     <summary className="flex cursor-pointer flex-wrap items-center gap-3 p-5">
       <h2 className="text-lg font-black">Revenue &amp; margins</h2>
       <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-600">Admin</span>
+      <span className="text-sm text-stone-600">Manage products &amp; services</span>
       <ChevronDown size={20} className="ml-auto" />
     </summary>
     {initial.error ? <p role="alert" className="px-5 pb-5 text-sm text-amber-800">{initial.error}</p> :
@@ -132,13 +133,15 @@ export default function Revenue({ companies, initial }: { companies: Company[]; 
           </select></label>
           <label className={field}>Quantity<input type="number" name="quantity" min={1} max={100000} required defaultValue={row?.quantity ?? 1} className="form-input" /></label>
           <label className={field}>Cost per unit (£)<input type="number" name="cost" min={0} max={quoted ? 1e7 : 9999999.99}
-            step={quoted ? '0.000001' : '0.01'} required defaultValue={row ? unit(row.cost_pence) : ''} className="form-input" /></label>
+            step={quoted ? '0.000001' : '0.01'} required={!quoted} placeholder={quoted ? 'Unknown' : undefined}
+            defaultValue={row ? unit(row.cost_pence) : ''} className="form-input" /></label>
           <label className={field}>Charge per unit (£)<input type="number" name="price" min={quoted ? -1e7 : 0} max={quoted ? 1e7 : 9999999.99}
             step={quoted ? '0.000001' : '0.01'} required defaultValue={row ? unit(row.price_pence) : ''} className="form-input" /></label>
           <label className={field}>{cycle === 'one-off' ? 'Billing month' : 'First billing month'}
             <input type="month" name="first" required defaultValue={row?.first_month.slice(0,7) ?? month} className="form-input" /></label>
-          {cycle !== 'one-off' && <label className={field}>Last month (optional)
-            <input type="month" name="last" defaultValue={row?.last_month?.slice(0,7)} className="form-input" /></label>}
+          <label className={field}>End date (optional)
+            <input type="date" name="end_date" defaultValue={row ? effectiveEndDate(row) : ''} className="form-input" /></label>
+          <p className="col-span-full text-xs text-stone-600">End dates appear in admin expiry reminders. Recurring charges include the final month. One-offs only count once.</p>
           {quoted && <p className="col-span-full text-sm text-stone-600">These changes affect revenue only. Quote {row?.quote_number} stays as issued.</p>}
           <div className="col-span-full flex flex-wrap items-center justify-end gap-4 text-sm font-bold">
             {row && <button type="submit" formNoValidate value="remove" className="mr-auto inline-flex items-center gap-2 text-red-700"><Trash2 size={15} /> Delete</button>}
@@ -164,7 +167,8 @@ export default function Revenue({ companies, initial }: { companies: Company[]; 
                   <ApprovedQuoteBadge status="won" />
                 </div>}
               </td>
-              <td className="p-3 text-left">{cycles[item.cycle]} · {item.first_month.slice(0, 7)}{item.last_month && ' to ' + item.last_month.slice(0, 7)}
+              <td className="p-3 text-left">{cycles[item.cycle]} · {item.first_month.slice(0, 7)}
+                {effectiveEndDate(item) && <p className="text-xs">Ends {formatShortDate(effectiveEndDate(item))}</p>}
                 {!due && <p className="text-xs">Outside this month</p>}</td>
               <td className="p-3">{item.quantity}</td>
               <td className="p-3">{calc.cost === null ? <span className="font-bold text-amber-800">Cost needed</span> : money(calc.cost)}</td><td className="p-3">{money(calc.charge)}</td>

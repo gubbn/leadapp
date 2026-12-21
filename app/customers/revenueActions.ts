@@ -3,11 +3,11 @@
 import { randomUUID } from 'node:crypto'
 import { uuid } from '@/lib/authPolicy'
 import { customerCompanyFilter } from '@/lib/companyTags'
-import { revenueFields, type RevenueLine } from '@/lib/customerRevenue'
+import { effectiveEndDate, revenueFields, type RevenueLine } from '@/lib/customerRevenue'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
 import { getSettingsAccount } from '@/lib/userSettingsServer'
 
-const columns = 'id,company_id,name,cycle,quantity,cost_pence,price_pence,first_month,last_month,revision'
+const columns = 'id,company_id,name,cycle,quantity,cost_pence,price_pence,first_month,last_month,end_date,revision'
 const unavailable = 'Revenue tracking is unavailable. Check the server settings and apply the customer and won quote revenue scripts.'
 
 type Account = NonNullable<Awaited<ReturnType<typeof getSettingsAccount>>>
@@ -46,7 +46,7 @@ export async function wonRevenueNotice(quoteId: string) {
   const admin = createSupabaseAdminClient()
   const lines = admin && await wonLines(account, admin, quoteId)
   if (!lines) return 'Check this quote in Customers → Revenue & margins.'
-  if (!lines.length) return 'No saved product lines. Add any charges manually in Customers → Revenue & margins.'
+  if (!lines.length) return 'No linked revenue yet. Add products and services on the quote record.'
   const count = lines.length === 1 ? '1 item is' : lines.length + ' items are'
   const missing = lines.some(line => line.cost_pence === null)
   return count + ' in Customers → Revenue & margins.' + (missing ? ' Enter missing costs to see profit.' : '')
@@ -95,13 +95,15 @@ export async function changeRevenue(companyId: string, form: FormData, id?: stri
   if (!remove && !data) return 'Check the product, quantity, amounts and billing months.'
   const values = { ...data, ...(quoteId ? {} : { company_id: companyId }), updated_by: account.user.id, revision: randomUUID() }
   if (quoteId && data) {
-    const current = await admin.from('won_quote_revenue').select('first_month,last_month,cycle')
+    const current = await admin.from('won_quote_revenue').select('first_month,last_month,end_date,cycle')
       .eq('company_id', companyId).eq('quote_id', quoteId).eq('id', id).eq('revision', revision).maybeSingle()
     if (!current.data) return 'This entry has changed. Refresh before editing.'
     // A price or cost adjustment alone should still follow any corrected win date.
-    if (current.data.first_month === data.first_month && current.data.last_month === data.last_month && current.data.cycle === data.cycle) {
+    if (current.data.first_month === data.first_month && current.data.cycle === data.cycle &&
+      effectiveEndDate(current.data) === effectiveEndDate(data)) {
       delete values.first_month
       delete values.last_month
+      delete values.end_date
     }
   }
   const query = id ? (remove ? rows.delete() : rows.update(values))

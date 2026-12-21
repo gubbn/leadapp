@@ -25,6 +25,7 @@ import { quoteToday } from '@/lib/quoteActions'
 import { buildTodayActions, companyName, loadTodayQueue, type Company, type Contact, type Deal, type NextAction, type Quote, type Task } from '@/lib/todayActions'
 import { NO_WARRANTY_CUSTOMER, WARRANTY_STATUS_LABELS, warrantyToday, warrantyWeekEnd, type WarrantyStatus } from '@/lib/warrantyImportHelpers'
 import UpcomingMaintenanceSection from './UpcomingMaintenanceSection'
+import { todayProductExpiries } from './customers/expiryActions'
 
 type Activity = {
   id: string
@@ -77,6 +78,7 @@ export default function TodayWorkspace() {
   const [weeklyWarranties, setWeeklyWarranties] = useState<WeeklyWarranty[]>([])
   const [weeklyWarrantyCount, setWeeklyWarrantyCount] = useState(0)
   const [weeklyWarrantyError, setWeeklyWarrantyError] = useState(false)
+  const [expiries, setExpiries] = useState<Awaited<ReturnType<typeof todayProductExpiries>>>(null)
   const [activities, setActivities] = useState<Activity[]>([])
   const [contactCount, setContactCount] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -91,7 +93,7 @@ export default function TodayWorkspace() {
     setLoading(true)
     setError('')
     const warrantyStart = warrantyToday()
-    const [queue, activitiesResult, warrantiesResult] = await Promise.all([
+    const [queue, activitiesResult, warrantiesResult, products] = await Promise.all([
       loadTodayQueue(supabase),
       supabase
         .from('crm_activities')
@@ -107,6 +109,7 @@ export default function TodayWorkspace() {
         .order('customer_name')
         .order('id')
         .limit(5),
+      todayProductExpiries().catch(() => null),
     ])
 
     const firstError = queue.error || activitiesResult.error
@@ -118,6 +121,7 @@ export default function TodayWorkspace() {
     setWeeklyWarranties(warrantiesResult.data ?? [])
     setWeeklyWarrantyCount(warrantiesResult.count ?? 0)
     setWeeklyWarrantyError(Boolean(warrantiesResult.error))
+    setExpiries(products)
     setTasks(queue.tasks)
     setDeals(queue.deals)
     setActivities((activitiesResult.data ?? []) as Activity[])
@@ -305,7 +309,7 @@ export default function TodayWorkspace() {
                 </div>
               </Link>
 
-              <WeeklyWarrantySection warranties={weeklyWarranties} count={weeklyWarrantyCount} loadError={weeklyWarrantyError} />
+              <WeeklyWarrantySection warranties={weeklyWarranties} count={weeklyWarrantyCount} loadError={weeklyWarrantyError} products={expiries} />
               <UpcomingMaintenanceSection />
 
             </div>
@@ -364,17 +368,20 @@ function playCompletionChime(audio: AudioContext | null) {
   }
 }
 
-function WeeklyWarrantySection({ warranties, count, loadError }: { warranties: WeeklyWarranty[]; count: number; loadError: boolean }) {
+function WeeklyWarrantySection({ warranties, count, loadError, products }: {
+  warranties: WeeklyWarranty[]; count: number; loadError: boolean; products: Awaited<ReturnType<typeof todayProductExpiries>>
+}) {
   return (
     <section aria-labelledby="weekly-warranty-heading" className="rounded-2xl border border-stone-200 bg-white shadow-[0_12px_40px_rgba(16,19,18,0.05)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-5 py-5">
         <div className="flex items-center gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-red-50 text-red-600"><ShieldCheck size={18} aria-hidden="true" /></span>
-          <h2 id="weekly-warranty-heading" className="text-lg font-black tracking-tight text-stone-950">Warranties expiring this week</h2>
+          <h2 id="weekly-warranty-heading" className="text-lg font-black tracking-tight text-stone-950">{products ? 'Expiring this week' : 'Warranties expiring this week'}</h2>
         </div>
         <Link href="/warranties?window=week" className="text-xs font-black text-red-600 hover:text-red-700">View warranties</Link>
       </div>
       <div className="px-5">
+        {products && <h3 className="pt-4 text-xs font-black uppercase tracking-wide text-stone-500">Warranties</h3>}
         {loadError ? (
           <p className="py-5 text-sm text-red-700">Warranty expiries could not be loaded.</p>
         ) : warranties.length ? (
@@ -406,6 +413,21 @@ function WeeklyWarrantySection({ warranties, count, loadError }: { warranties: W
       {count > warranties.length ? (
         <p className="border-t border-stone-100 px-5 py-3 text-xs font-semibold text-stone-600">Showing {warranties.length} of {count} warranties</p>
       ) : null}
+      {products && <div className="border-t border-stone-100 px-5 py-4">
+        <h3 className="text-xs font-black uppercase tracking-wide text-stone-500">Products &amp; subscriptions · Admin</h3>
+        {products.rows === null ? <p className="mt-3 text-sm text-red-700">Could not load product end dates.</p>
+          : !products.rows.length ? <p className="mt-3 text-sm text-stone-600">No products or subscriptions expire this week.</p>
+          : <ul className="mt-1 max-h-72 divide-y divide-stone-100 overflow-auto">
+            {products.rows.map(item => <li key={item.id}>
+              <Link href={'/customers?company=' + item.company_id + '#revenue'} className="flex items-start justify-between gap-3 py-3 hover:text-red-700">
+                <span className="min-w-0 wrap-anywhere text-sm font-black">{item.customer_name}
+                  <span className="mt-1 block text-xs font-normal text-stone-600">{item.product_name}</span>
+                </span>
+                <time className="shrink-0 text-xs font-bold text-stone-700" dateTime={item.expiry_date}>{formatShortDate(item.expiry_date)}</time>
+              </Link>
+            </li>)}
+          </ul>}
+      </div>}
     </section>
   )
 }

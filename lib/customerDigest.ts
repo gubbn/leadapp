@@ -3,6 +3,7 @@ import { CUSTOMER_LOOKAHEAD_DAYS, MAINTENANCE_FREQUENCIES, maintenanceStatusLabe
 import { addDays, companyName, dueTodayQuotes, type NextAction, type Quote } from './todayActions'
 import { NO_WARRANTY_CUSTOMER, WARRANTY_STATUS_LABELS, warrantyWeekEnd, type WarrantyStatus } from './warrantyImportHelpers'
 import type { DigestCadence } from './userSettings'
+import type { ProductExpiry } from './productExpiries'
 
 export type CustomerDigestReport = {
   warranties: {
@@ -23,7 +24,8 @@ export function digestWeek(today: string) {
   return { start: addDays(end, -6), end }
 }
 
-export function buildCustomerDigest(items: CustomerDigestItems, start: string, end: string, cadence: DigestCadence, appUrl?: URL, test = false) {
+export function buildCustomerDigest(items: CustomerDigestItems, start: string, end: string, cadence: DigestCadence, appUrl?: URL,
+  test = false, adminExpiries?: ProductExpiry[] | null) {
   const title = `Compass ${cadence} digest`
   const week = digestWeek(start)
   const warrantyRows: DigestRow[] = items.warranties.filter(({ expiry_date }) => expiry_date >= start).map((warranty) => ({
@@ -45,6 +47,17 @@ export function buildCustomerDigest(items: CustomerDigestItems, start: string, e
     planned: visit.planned,
   }))
   const thisWeekVisits = visitRows.filter(({ date }) => date >= week.start && date <= week.end)
+  const expiring = adminExpiries?.filter(row => row.expiry_date >= start && row.expiry_date <= week.end).map(row => ({
+    label: row.customer_name,
+    details: row.product_name,
+    date: row.expiry_date,
+    status: row.expiry_date === start ? 'Ends today' : 'Ends this week',
+    href: appUrl && new URL('/customers?company=' + encodeURIComponent(row.company_id) + '#revenue', appUrl).href,
+  }))
+  const productSection = adminExpiries === undefined ? '' :
+    `<h2 style="font-size:18px">Products and subscriptions expiring this week</h2>
+     ${expiring ? digestTable(expiring, 'Product or subscription', 'End date', 'No products or subscriptions expire this week.')
+       : '<p>Product end dates could not be loaded. Check Today in Compass.</p>'}`
   const laterVisits = visitRows.filter(({ date }) => cadence === 'weekly' ? date > week.end : date >= start)
   const focus = cadence === 'weekly'
     ? `<h2 style="font-size:18px">Maintenance visits this week</h2>
@@ -53,6 +66,7 @@ export function buildCustomerDigest(items: CustomerDigestItems, start: string, e
        ${digestTable(thisWeekVisits.filter(({ planned }) => planned), 'Visit', 'Visit date', 'No planned visits this week.')}
        <h3 style="font-size:16px">Due to plan</h3>
        ${digestTable(thisWeekVisits.filter(({ planned }) => !planned), 'Visit', 'Visit date', 'No visits are waiting to be planned this week.')}
+       ${productSection}
        ${todaySection(items.todayActions, start, week.end, 'Upcoming tasks from Today', appUrl)}`
     : `${todaySection(items.todayActions, start, start, 'Today items due today', appUrl)}${dailyQuotesSection(items.quotes, start, appUrl)}`
 

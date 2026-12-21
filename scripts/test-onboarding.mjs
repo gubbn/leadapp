@@ -113,6 +113,16 @@ test('only live Compass defaults to the approved inbox and explicit lists take p
   assert.equal(sent.length, 0)
 })
 
+test('company profiles hide onboarding for manual completion and fully completed checklists', () => {
+  const { onboardingComplete } = modules['./onboarding']
+  assert.equal(onboardingComplete(null), false)
+  assert.equal(onboardingComplete({ existing_customer: true, jobs: null, completed: [] }), true)
+  const plan = { existing_customer: false, jobs: ['Plan', 'Handover'], completed: [] }
+  assert.equal(onboardingComplete(plan), false)
+  assert.equal(onboardingComplete({ ...plan, completed: [1] }), false)
+  assert.equal(onboardingComplete({ ...plan, completed: [0, 1] }), true)
+})
+
 test('reviewing a won quote is read-only until the right customer is confirmed', async () => {
   const f = fixture()
   Object.assign(f.row, { relationship_status: 'lead', updated_at: 'stamp' })

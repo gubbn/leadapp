@@ -87,6 +87,22 @@ After issuing through your usual channel, **Record as issued** creates a tracker
 
 The builder saves quantities, effective selling prices, costs and terms alongside the quote in private storage. For users without cost access, Compass looks up eligible product costs privately at issue. Missing costs stay blank. After a win, administrators can open **View revenue** to review the products and complete missing costs in **Customers → Revenue & margins**. Revenue edits leave the issued quote unchanged.
 
+### Add items to an existing quote
+
+Open the quote from **Quotes and chases** as a Microsoft 365 administrator.
+In **Products & services**, choose **Add product or service**. Enter quantity,
+unit cost and unit selling price excluding VAT, then select billing and an
+optional end date. Use **Save product** for each item. A missing cost
+leaves profit unknown until an admin supplies it.
+
+These lines update the same revenue schedule as builder items. Compare
+the one-off and monthly charges against the original totals. Saving an
+item leaves the original totals, notes and profit forecast unchanged.
+Mark the quote won to start billing. Changes to an already won quote
+affect all its linked months, including past months. Use **Customers →
+Revenue & margins** to change an individual start date or record services
+that have no quote. Avoid entering a charge in both places.
+
 ### Numbering and deletion
 
 Enter the first full number for a customer or lead, for example **Cust001** for Custard. The builder and **Record existing quote** then suggest **Cust002**, **Cust003** and so on when you select that company. Compass uses the most recently issued code with a numeric suffix and continues after the highest number for that code. You can edit the suggestion for an external quote.

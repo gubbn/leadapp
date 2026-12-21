@@ -21,6 +21,11 @@ export type Onboarding = {
   checklist_attempted_at: string | null
 }
 
+export function onboardingComplete(plan: { existing_customer: boolean; jobs: string[] | null; completed: number[] } | null) {
+  if (!plan) return false
+  return plan.existing_customer || (!!plan.jobs?.length && plan.completed.length === plan.jobs.length)
+}
+
 export const initialJobs = [
   'Review the agreed services, sites and support hours.',
   'Book the kick-off call and confirm key contacts and change windows.',

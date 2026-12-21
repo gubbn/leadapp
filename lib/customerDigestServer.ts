@@ -6,6 +6,7 @@ import { sendM365Mail } from './m365Graph'
 import type { createSupabaseAdminClient } from './supabaseAdmin'
 import { buildTodayActions, loadTodayQueue } from './todayActions'
 import type { DigestCadence } from './userSettings'
+import type { ProductExpiry } from './productExpiries'
 
 export type DigestClient = NonNullable<ReturnType<typeof createSupabaseAdminClient>>
 
@@ -41,7 +42,7 @@ export async function loadDigestItems(client: DigestClient, today: string, caden
 }
 
 export async function sendClaimedDigest(client: DigestClient, {
-  address, cadence, today, items, key, test = false, legacyWeeklyClaim = false,
+  address, cadence, today, items, key, test = false, legacyWeeklyClaim = false, adminExpiries,
 }: {
   address: string
   cadence: DigestCadence
@@ -50,11 +51,12 @@ export async function sendClaimedDigest(client: DigestClient, {
   key: string
   test?: boolean
   legacyWeeklyClaim?: boolean
+  adminExpiries?: ProductExpiry[] | null
 }) {
   const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()
   const parsedUrl = configuredUrl && URL.canParse(configuredUrl) ? new URL(configuredUrl) : null
   const appUrl = parsedUrl?.protocol === 'https:' || parsedUrl?.protocol === 'http:' ? parsedUrl : undefined
-  const digest = buildCustomerDigest(items, today, customerLookaheadEnd(today), cadence, appUrl, test)
+  const digest = buildCustomerDigest(items, today, customerLookaheadEnd(today), cadence, appUrl, test, adminExpiries)
 
   const deliveries = client.from(legacyWeeklyClaim ? 'customer_digest_deliveries' : 'compass_digest_deliveries')
   const claimQuery = legacyWeeklyClaim

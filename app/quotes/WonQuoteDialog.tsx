@@ -60,7 +60,10 @@ export default function WonQuoteDialog({ quoteId, close }: { quoteId: string; cl
     </p>
     {revenue && <div className="mt-4 rounded-xl bg-stone-50 p-3 text-sm">
       <p role="status">{revenue}</p>
-      <Link className="mt-1 inline-block font-bold text-red-700 hover:underline" href={'/customers?quote=' + quoteId + '&company=' + (review?.id ?? '') + '#revenue'}>View revenue →</Link>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-bold text-red-700">
+        <Link className="hover:underline" href={'/quotes/' + quoteId + '#products'} onClick={close}>Quote products →</Link>
+        <Link className="hover:underline" href={'/customers?quote=' + quoteId + '&company=' + (review?.id ?? '') + '#revenue'}>View revenue →</Link>
+      </div>
     </div>}
     <div className="mt-5 flex flex-wrap justify-end gap-3 text-sm font-bold">
       <button type="button" disabled={busy} className="px-3 py-2" onClick={close}>

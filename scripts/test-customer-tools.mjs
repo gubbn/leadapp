@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
 import { createRequire } from 'node:module'
+import { createClient } from '@supabase/supabase-js'
 
 const require = createRequire(import.meta.url)
 function load(file, modules = {}) {
@@ -42,6 +43,110 @@ test('invalid prices, dates and fractional quantities cannot be saved', () => {
     { price: '1.234' }, { price: '' }, { cost: '-2' }, { cycle: 'quarterly' }]) {
     assert.equal(maths.revenueFields(form(values)), null)
   }
+})
+
+test('existing quote items support one-off, annual, ongoing and fixed monthly billing with exact unit prices', () => {
+  for (const [billing, cycle, term] of [['one-off','one-off',1], ['annual','annual',1], ['monthly','monthly',1],
+    ['12','monthly',12], ['24','monthly',24], ['36','monthly',36]]) {
+    const fields = maths.quoteProductFields(form({ billing, price: '10.005', cost: '8.123456' }))
+    assert.deepEqual(fields.schedule, { cycle, term, end_date: null })
+    assert.deepEqual(fields.values, { name: 'Support', quantity: 2, price_pence: 1000.5, cost_pence: 812.3456 })
+  }
+  const unknown = maths.quoteProductFields(form({ billing: 'one-off', cost: '' }))
+  assert.equal(unknown.values.cost_pence, null)
+  assert.equal(maths.quoteProductFields(form({ billing: 'one-off', cost: '0' })).values.cost_pence, 0)
+  for (const values of [{ name: ' ' }, { quantity: '0' }, { quantity: '1.5' }, { billing: 'invalid' },
+    { price: '' }, { price: '1.1234567' }, { cost: '-1' }, { price: '10000001' }]) {
+    assert.equal(maths.quoteProductFields(form({ billing: 'monthly', ...values })), null)
+  }
+})
+
+test('editing an existing quote requires a visible company, current status, admin access and a matching line revision', async () => {
+  const quote = { id: id(5), company_id: company, status: 'issued' }
+  let stored = null
+  let privateRequests = 0
+  // Use the real query builder with a local transport to verify PostgREST filters and payloads.
+  const client = fetch => createClient('https://fixture.invalid', 'fixture', {
+    global: { fetch }, auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const publicDb = client(async url => {
+    const { pathname, searchParams: params } = new URL(url)
+    assert.ok(pathname.endsWith('/quotes'))
+    assert.match(params.get('select'), /companies!inner/)
+    const visible = Object.entries(quote).every(([key, value]) => params.get(key) === 'eq.' + value)
+    return Response.json(visible ? [quote] : [])
+  })
+  const privateDb = client(async (url, opts) => {
+    privateRequests++
+    const { pathname, searchParams: params } = new URL(url)
+    assert.ok(pathname.endsWith('/quote_revenue_items'))
+    const body = opts.body ? JSON.parse(opts.body) : null
+    if (opts.method === 'POST') {
+      assert.equal(body.quote_id, quote.id)
+      assert.equal(body.updated_by, alex)
+      if (stored) return Response.json({ code: '23505' }, { status: 409 })
+      stored = { ...body, id: id(6), first_month: null, last_month: null }
+    } else {
+      assert.equal(params.get('quote_id'), 'eq.' + quote.id)
+      if (opts.method === 'GET') return Response.json(stored ? [stored] : [])
+      if (params.get('id') !== 'eq.' + stored.id || params.get('revision') !== 'eq.' + stored.revision) {
+        return Response.json([], { status: 200 })
+      }
+      if (opts.method === 'DELETE') {
+        const deleted = stored
+        stored = null
+        return Response.json([deleted])
+      }
+      assert.equal(params.get('first_month'), stored.first_month ? 'not.is.null' : 'is.null')
+      assert.ok(!('first_month' in body || 'quote_id' in body))
+      Object.assign(stored, body)
+    }
+    return Response.json([stored])
+  })
+  const account = { direct: null, user: { id: alex }, supabase: publicDb }
+  const api = load('app/quotes/[id]/productActions', {
+    '@/lib/customerRevenue': maths, '@/lib/authPolicy': load('lib/authPolicy'),
+    '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
+    '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => privateDb },
+  })
+  const add = { action: 'add', line: 1 }
+  const input = form({ billing: '24', updated_by: sam, first: '2027-04' })
+  for (const direct of [null, { administrator: false }]) {
+    account.direct = direct
+    assert.ok((await api.quoteProducts(quote)).error)
+    assert.ok((await api.changeQuoteProduct(quote, add, input)).error)
+  }
+  account.direct = { administrator: true }
+  for (const change of [{ company_id: sam }, { status: 'won' }, { id: id(8) }]) {
+    assert.ok((await api.changeQuoteProduct({ ...quote, ...change }, add, input)).error)
+  }
+  assert.ok((await api.changeQuoteProduct(quote, add, form({ billing: 'custom' }))).error)
+  assert.equal(privateRequests, 0)
+  const { product } = await api.changeQuoteProduct(quote, add, input)
+  assert.equal(product.term, 24)
+  assert.equal(product.first_month, null)
+  assert.ok((await api.changeQuoteProduct(quote, add, input)).error)
+  assert.deepEqual((await api.quoteProducts(quote)).products, [product])
+  const edit = { action: 'edit', id: product.id, revision: product.revision }
+  assert.ok((await api.changeQuoteProduct(quote, { ...edit, revision: sam }, input)).error)
+  quote.status = 'won'
+  const updated = await api.changeQuoteProduct(quote, edit, form({ billing: '12', price: '20.05' }))
+  assert.equal(updated.product.price_pence, 2005)
+  assert.equal(updated.product.term, 12)
+  stored.first_month = '2027-01-01'
+  stored.last_month = '2027-12-01'
+  const custom = await api.changeQuoteProduct(quote, { ...edit, revision: stored.revision }, form({ billing: 'custom', price: '21' }))
+  assert.equal(custom.product.last_month, '2027-12-01')
+  assert.equal(custom.product.term, 12)
+  assert.equal(custom.product.price_pence, 2100)
+  const dated = await api.changeQuoteProduct(quote, { ...edit, revision: stored.revision },
+    form({ billing: 'custom', price: '21', end_date: '2027-05-12' }))
+  assert.equal(dated.product.end_date, '2027-05-12')
+  assert.equal(dated.product.first_month, '2027-01-01')
+  assert.equal(dated.product.last_month, '2027-05-01')
+  assert.ok((await api.changeQuoteProduct(quote, { ...edit, action: 'remove' }, input)).error)
+  assert.deepEqual(await api.changeQuoteProduct(quote, { ...edit, revision: stored.revision, action: 'remove' }, input), { product: null })
+  assert.equal(stored, null)
 })
 test('won items retain sub-penny prices, signed discounts and unknown costs without overstating profit', () => {
   const item = maths.revenueFields(form({ price: '10.005', cost: '9.016', quantity: '3', last: '2027-04' }), true)

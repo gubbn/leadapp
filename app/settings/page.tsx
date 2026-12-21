@@ -5,6 +5,7 @@ import { getM365ConfigStatus } from '@/lib/m365Graph'
 import { DIGEST_PREFERENCE_COLUMNS, isDigestTimesSchemaMissing, isThemePreference, readAccountTheme, readDigestTimes } from '@/lib/userSettings'
 import { getSettingsAccount, legacyDigestEmail, verifiedDigestEmail } from '@/lib/userSettingsServer'
 import SettingsForm from './SettingsForm'
+import { weeklyAdminIds } from '@/lib/digestAdmins'
 
 export const metadata: Metadata = { title: 'Settings' }
 
@@ -24,6 +25,8 @@ export default async function SettingsPage() {
   const hasServerKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim())
   const settingsReady = !withTimes.error && hasServerKey
   const mailReady = !error && hasServerKey && getM365ConfigStatus().ready
+  const checkWeekly = account.direct?.administrator === true && mailReady && !!verifiedEmail && !account.direct.local
+  const expiryReady = checkWeekly && (await weeklyAdminIds())?.has(user.id)
 
   return (
     <>
@@ -38,6 +41,10 @@ export default async function SettingsPage() {
             <button className="mt-3 font-bold text-red-700 underline underline-offset-4" type="submit">Disconnect local SSO and sign out</button>
           </form>
         ) : null}
+        {checkWeekly && <p className={'mt-4 rounded-xl p-4 text-sm ' + (expiryReady ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>
+          {expiryReady ? 'Microsoft verified admin access for product and subscription reminders in your weekly digest.'
+            : 'Scheduled product reminders are unavailable. Check direct membership in Compass-Administrators and the mail app’s Microsoft Graph group membership permission. Other digest sections are unaffected.'}
+        </p>}
         <SettingsForm
           key={user.id} accountId={user.id} theme={theme} times={times} verifiedEmail={verifiedEmail}
           settingsReady={settingsReady} mailReady={mailReady} scheduleReady={mailReady && Boolean(process.env.CRON_SECRET?.trim())}

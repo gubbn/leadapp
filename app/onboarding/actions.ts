@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { uuid } from '@/lib/authPolicy'
 import { hasCustomerCompanyTag } from '@/lib/companyTags'
-import { greeting, validJobs, validTarget, type MessageKind, type Onboarding } from '@/lib/onboarding'
+import { greeting, onboardingComplete, validJobs, validTarget, type MessageKind, type Onboarding } from '@/lib/onboarding'
 import { deliver, loadCustomer, mailSetup } from '@/lib/onboardingServer'
 import { getSettingsAccount } from '@/lib/userSettingsServer'
 import { warrantyToday } from '@/lib/warrantyImportHelpers'
@@ -27,7 +27,7 @@ export async function reviewWonQuote(quoteId: string, confirmCompanyId?: string)
   const c = company.data
   if (!c || plan.error) return { error: 'Could not check onboarding. Please try again from the quote record.' }
   const existing = plan.data
-  const complete = existing && (existing.existing_customer || existing.jobs.length === existing.completed.length)
+  const complete = onboardingComplete(existing)
   let needsCustomer = !existing && !['customer', 'won'].includes(c.relationship_status) && !hasCustomerCompanyTag(c.tags)
   if (needsCustomer && confirmCompanyId) {
     const update = db.from('companies').update({ relationship_status: 'customer', updated_at: new Date().toISOString() }).eq('id', c.id)
@@ -50,6 +50,7 @@ export async function setExistingCustomerComplete(companyId: string, complete: b
     : records.delete().eq('company_id', companyId).eq('existing_customer', true)
   const { data, error } = await change.select('company_id').maybeSingle()
   revalidatePath('/onboarding')
+  revalidatePath('/companies/' + companyId)
   if (error?.code === '23505') return 'This customer already has an onboarding record. Refresh to see it.'
   if (error || !data) return 'Could not change the completion status. Refresh and check the customer record.'
   return ''
@@ -122,5 +123,6 @@ export async function setJob(companyId: string, index: number, done: boolean) {
   })
   if (error || !data) return 'Could not update the checklist. Refresh and try again.'
   revalidatePath('/onboarding')
+  revalidatePath('/companies/' + companyId)
   return ''
 }

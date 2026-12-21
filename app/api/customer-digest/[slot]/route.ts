@@ -5,6 +5,8 @@ import { getM365ConfigStatus } from '@/lib/m365Graph'
 import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
 import { DEFAULT_DIGEST_TIME, DIGEST_PREFERENCE_COLUMNS, isDigestTimesSchemaMissing, readDigestTimes, type DigestCadence } from '@/lib/userSettings'
 import { legacyDigestEmail, verifiedDigestEmail } from '@/lib/userSettingsServer'
+import { expiryRecipients } from '@/lib/digestAdmins'
+import { weeklyProductExpiries } from '@/lib/productExpiries'
 
 export const maxDuration = 60
 
@@ -41,9 +43,13 @@ export async function GET(request: Request, context: RouteContext<'/api/customer
     const report = await loadDigestItems(client, today, recipients.map(({ cadence }) => cadence))
     if (report.failure) return Response.json({ error: DIGEST_DATA_MESSAGES[report.failure] }, { status: 500 })
 
+    const admins = recipients.some(r => r.cadence === 'weekly') ? await expiryRecipients(client) : new Set<string>()
+    const products = recipients.some(r => r.cadence === 'weekly' && admins.has(r.address))
+      ? await weeklyProductExpiries(client, today).catch(() => null) : undefined
     results.push(...await Promise.all(recipients.map(({ address, cadence }) =>
       sendClaimedDigest(client, {
         address, cadence, today, items: report.items, key: `scheduled/${cadence}/${today}`,
+        adminExpiries: cadence === 'weekly' && admins.has(address) ? products : undefined,
         legacyWeeklyClaim: cadence === 'weekly' && address === legacy,
       }),
     )))

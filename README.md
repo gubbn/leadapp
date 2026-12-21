@@ -103,20 +103,22 @@ demo with sample data. It is disabled in production.
 
 For a fresh installation, start with the core CRM tables and apply these
 scripts in order. Skip installed steps. For an existing installation with
-quote tracking, win dates and manual customer revenue, only step 5 is new.
+won-quote revenue, only step 6 is new.
 
 1. [docs/quotes.sql](docs/quotes.sql)
 2. [docs/quote-win-values.sql](docs/quote-win-values.sql)
 3. [docs/quote-tracking.sql](docs/quote-tracking.sql)
 4. [docs/customer-revenue.sql](docs/customer-revenue.sql)
 5. [docs/won-quote-revenue.sql](docs/won-quote-revenue.sql)
+6. [docs/product-expiries.sql](docs/product-expiries.sql)
 
 Apply the database change before deploying the app. Configure the server-only
 `SUPABASE_SERVICE_ROLE_KEY` for the [quote builder](docs/quote-builder.md)
 and customer revenue actions. Microsoft 365
 administrators can open **Customers → Revenue & margins**. Enter a product or
 service, quantity, unit cost and unit charge excluding VAT, frequency and first
-billing month. The optional last month is inclusive. End the existing line and
+billing month. Use **Add product or service** for services the customer
+already has. The optional end date includes the final billing month. End the existing line and
 add a new one for a price change to preserve earlier months.
 
 Totals include monthly items, annual renewals in their billing month, and
@@ -134,8 +136,19 @@ the saved items alone. Edit revenue directly to adjust prices or dates.
 
 Reopening a quote hides its entries. Winning it again restores them once,
 including any edits. Deleting a quote removes all its linked entries.
-Older quotes and manually recorded totals have no saved items and require
-manual revenue entry. Run `node --test scripts/test-customer-tools.mjs`
+For an existing quote, open **Quotes and chases**, select the quote and use
+**Products & services → Add product or service**. Each item saves separately.
+Admins can edit or remove items with no change to the recorded totals,
+notes or forecast. Items on a won quote appear in revenue immediately once
+the win date is set. Check for existing manual revenue before adding charges.
+
+An exact end date overrides a fixed term. Without one, a term or existing
+last billing month expires at the end of that month. Ongoing charges
+continue until ended. One-off products can have an expiry independently
+of when they were charged. Today lists upcoming expiries through Sunday
+in the warranty panel for Microsoft administrators.
+
+Run `node --test scripts/test-customer-tools.mjs scripts/test-product-expiries.mjs`
 to test campaign preferences, permissions and billing calculations.
 
 ## Customer onboarding
@@ -313,7 +326,17 @@ continue to check the 09:00 UK slot.
 Each email covers today through 30 days ahead and includes the current warranty
 and maintenance stamps. The weekly digest
 groups this week's visits by planning status and lists Today actions due through
-Sunday. The daily digest lists Today actions due today, open quotes due for a
+Sunday. Weekly admin emails also include customer names, products and
+subscription end dates through Sunday. The scheduler checks the direct
+members of the configured Entra admin group against the immutable account
+map and verified Compass email addresses before including this section.
+The mail app needs [Microsoft Graph group member read access](https://learn.microsoft.com/en-us/graph/api/group-list-members?view=graph-rest-1.0)
+in the same tenant as sign-in. Settings shows the check for signed-in
+administrators. If group membership cannot be verified, the scheduled
+email omits the private section and continues with the usual digest.
+The weekly test uses the current signed-in administrator's permissions.
+
+The daily digest lists Today actions due today, open quotes due for a
 follow-up, and quotes approaching their 14-day expiry in the next seven days.
 Supabase records one scheduled attempt per recipient, digest type and day. If a
 delivery stays `claimed` or shows `failed`, check Vercel logs and the sender’s Sent

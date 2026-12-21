@@ -12,6 +12,7 @@ import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
 import CompanyNotes from './CompanyNotes'
 import CompanyWarranties from './CompanyWarranties'
 import { formatCurrency, stageFor } from '@/lib/crm'
+import { onboardingComplete } from '@/lib/onboarding'
 import { isValidEmail } from '@/lib/marketingImportHelpers'
 import {
   companyTagsToInput,
@@ -322,10 +323,8 @@ export default function CompanyDetailPage() {
             <p className="mt-5 text-base leading-7 text-stone-600">
               View the company details, linked contacts and campaign activity.
             </p>
-            {company && relationshipStatus === 'customer' && (
-              <Link href={`/onboarding?company=${company.id}`} className="mt-5 inline-flex rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700">
-                Customer onboarding →
-              </Link>
+            {company && company.id === companyId && relationshipStatus === 'customer' && (
+              <CompanyOnboardingLink key={company.id} companyId={company.id} />
             )}
           </div>
         </div>
@@ -898,6 +897,30 @@ export default function CompanyDetailPage() {
       </section>
     </main>
   )
+}
+
+function CompanyOnboardingLink({ companyId }: { companyId: string }) {
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    let request = 0
+    async function check() {
+      const current = ++request
+      const { data, error } = await supabase.from('customer_onboarding').select('existing_customer,jobs,completed')
+        .eq('company_id', companyId).maybeSingle()
+      if (current === request) setShow(!error && !onboardingComplete(data))
+    }
+    void check()
+    window.addEventListener('focus', check)
+    window.addEventListener('pageshow', check)
+    return () => {
+      request++
+      window.removeEventListener('focus', check)
+      window.removeEventListener('pageshow', check)
+    }
+  }, [companyId])
+  return show ? <Link href={`/onboarding?company=${companyId}`} className="mt-5 inline-flex rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700">
+    Customer onboarding →
+  </Link> : null
 }
 
 function isRowWithId(value: DbRow): value is DbRow & { id: string } {

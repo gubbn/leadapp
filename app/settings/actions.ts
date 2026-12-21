@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from '@/lib/supabaseAdmin'
 import { ACCOUNT_THEME_KEY, isDigestTime, isDigestTimesSchemaMissing, isThemePreference } from '@/lib/userSettings'
 import { getSettingsAccount, verifiedDigestEmail } from '@/lib/userSettingsServer'
 import { warrantyToday } from '@/lib/warrantyImportHelpers'
+import { weeklyProductExpiries } from '@/lib/productExpiries'
 
 type ActionResult = { message: string; ok?: boolean }
 
@@ -65,6 +66,8 @@ export async function sendDigestTest(_: ActionResult, form: FormData): Promise<A
 
   const result = await sendClaimedDigest(client, {
     address, cadence, today, items: report.items, key: `test/${cadence}/${now.toISOString().slice(0, 16)}`, test: true,
+    adminExpiries: cadence === 'weekly' && account.direct?.administrator === true
+      ? await weeklyProductExpiries(client, today, account.supabase) : undefined,
   })
   if (result === 'accepted') return { ok: true, message: `Microsoft 365 accepted the ${cadence} test for ${address}.` }
   if (result === 'already_claimed') return { message: 'A test of this type was already requested this minute.' }

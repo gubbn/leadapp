@@ -14,6 +14,7 @@ import ProfitEditor from '../ProfitEditor'
 import LossReasonDialog from '../LossReasonDialog'
 import WonQuoteDialog from '../WonQuoteDialog'
 import QuoteNurture from './QuoteNurture'
+import QuoteProducts from './QuoteProducts'
 
 type Company = { id: string; company_name: string }
 type Contact = { id: string; first_name: string | null; last_name: string | null; company_id: string | null }
@@ -195,6 +196,7 @@ export default function QuoteDetailPage() {
           </p>
           {quote.follow_up_sent_on === undefined ? <p className="mt-2 text-sm text-amber-800">{QUOTE_ACTION_SETUP}</p> : null}
         </section>
+        {profits.amounts && <QuoteProducts key={quote.id} quote={quote} disabled={saving} />}
         <form onSubmit={save} className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
           <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Commercial details</p><h2 className="mt-1 text-2xl font-black text-stone-950">Edit quote</h2></div>{linkedDeal ? <Link href={`/sales/${linkedDeal.id}`} className="rounded-xl bg-stone-950 px-4 py-2 text-xs font-black text-white">Open opportunity →</Link> : null}</div>
           <div className="mt-6 grid gap-5 md:grid-cols-2">
@@ -217,8 +219,8 @@ export default function QuoteDetailPage() {
             <Field label="One-off value (£)"><input name="one_off_value" type="number" min="0" step="0.01" defaultValue={quote.one_off_value} className="form-input" /></Field>
             <Field label="Subscription value (£)"><input name="subscription_value" type="number" min="0" step="0.01" defaultValue={quote.subscription_value} className="form-input" /></Field>
             {profits.amounts && <p className="text-xs text-stone-600 md:col-span-2">
-              Customer revenue uses the products saved when the quote was issued. Editing these totals or notes leaves those products unchanged.
-              {quote.status === 'won' && <Link className="font-bold text-red-700 hover:underline" href={'/customers?quote=' + quote.id + '&company=' + quote.company_id + '#revenue'}> View revenue →</Link>}
+              Edit the items in <a className="font-bold text-red-700 hover:underline" href="#products">Products &amp; services</a> to update customer revenue.
+              The quote totals, notes and forecast are saved separately.
             </p>}
             <Field label="Issued on"><input required name="issued_on" type="date" defaultValue={quote.issued_on} className="form-input" /></Field>
             <Field label="Next chase"><input key={quote.chase_due_date} required name="chase_due_date" type="date" defaultValue={quote.chase_due_date} className="form-input" /></Field>
