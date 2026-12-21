@@ -7,10 +7,7 @@ import { checklistEmail, deliveryState, validJobs, validMailbox, welcomeEmail,
 import { createSupabaseAdminClient } from './supabaseAdmin'
 
 export function mailSetup() {
-  const engineers = [...new Set((process.env.ONBOARDING_ENGINEERS ?? '').toLowerCase()
-    .split(',').map(value => value.trim()).filter(validMailbox))]
   const missing: string[] = []
-  if (!engineers.length) missing.push('ONBOARDING_ENGINEERS')
   if (!getM365ConfigStatus().ready) missing.push('Microsoft 365 sending')
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) missing.push('SUPABASE_SERVICE_ROLE_KEY')
   let origin = ''
@@ -20,6 +17,11 @@ export function mailSetup() {
       url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) origin = url.origin
   } catch { /* Report an invalid URL with the other settings. */ }
   if (!origin) missing.push('NEXT_PUBLIC_APP_URL')
+  const defaultInbox = process.env.VERCEL_ENV === 'production' && origin === 'https://compass.fixingit.tech'
+    ? 'help@fixingit.tech' : ''
+  const engineers = [...new Set((process.env.ONBOARDING_ENGINEERS ?? defaultInbox).toLowerCase()
+    .split(',').map(value => value.trim()).filter(validMailbox))]
+  if (!engineers.length) missing.push('ONBOARDING_ENGINEERS')
   return { engineers, missing, origin }
 }
 

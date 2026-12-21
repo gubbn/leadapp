@@ -90,8 +90,10 @@ Configure Microsoft 365 sending and the Supabase service role key as described
 above. Set `NEXT_PUBLIC_APP_URL` to the HTTPS address engineers use for Compass.
 Set `ONBOARDING_ENGINEERS` to a shared engineering mailbox, a distribution list,
 or a comma-separated list of approved addresses to choose from. For example,
-`ONBOARDING_ENGINEERS=engineering@example.com,projects@example.com`. Restart the
-app after server setting changes and rebuild when changing the public URL.
+`ONBOARDING_ENGINEERS=engineering@example.com,projects@example.com`. If unset,
+only the live Compass Vercel deployment defaults to `help@fixingit.tech`.
+An explicitly empty list disables sending. Restart the app after server setting
+changes and rebuild when changing the public URL.
 
 Open **Relationships → Customer onboarding**, or use **Customer onboarding**
 on a customer record. Select an active contact, engineering inbox and target

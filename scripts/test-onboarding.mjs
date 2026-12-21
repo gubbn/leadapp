@@ -86,6 +86,30 @@ function fixture() {
   return Object.assign(mock, { form, server, ...actions })
 }
 
+test('only live Compass defaults to the approved inbox and explicit lists take precedence', async t => {
+  const { server, sent } = fixture()
+  const saved = { ...process.env }
+  t.after(() => {
+    for (const key of ['ONBOARDING_ENGINEERS', 'NEXT_PUBLIC_APP_URL', 'VERCEL_ENV']) {
+      if (key in saved) process.env[key] = saved[key]
+      else delete process.env[key]
+    }
+  })
+  delete process.env.ONBOARDING_ENGINEERS
+  process.env.VERCEL_ENV = 'production'
+  assert.deepEqual(server.mailSetup().engineers, [])
+  process.env.NEXT_PUBLIC_APP_URL = 'https://compass.fixingit.tech/'
+  assert.deepEqual(server.mailSetup().engineers, ['help@fixingit.tech'])
+  process.env.ONBOARDING_ENGINEERS = engineer
+  assert.deepEqual(server.mailSetup().engineers, [engineer])
+  process.env.ONBOARDING_ENGINEERS = ''
+  assert.ok(server.mailSetup().missing.includes('ONBOARDING_ENGINEERS'))
+  delete process.env.ONBOARDING_ENGINEERS
+  process.env.VERCEL_ENV = 'preview'
+  assert.deepEqual(server.mailSetup().engineers, [])
+  assert.equal(sent.length, 0)
+})
+
 test('start saves once and sends two distinct, escaped messages with a staff-only link', async () => {
   const f = fixture()
   assert.deepEqual(f.server.mailSetup().engineers, [engineer])
