@@ -6,6 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import * as jose from 'jose'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 const require = createRequire(import.meta.url)
 const { NextRequest } = require('next/server')
@@ -23,9 +24,10 @@ const fixtures = {
 }
 
 function load(path, overrides = {}) {
-  const filename = fileURLToPath(new URL('../' + path + '.ts', import.meta.url))
+  const filename = fileURLToPath(new URL('../' + (path.endsWith('.tsx') ? path : path + '.ts'), import.meta.url))
   const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    fileName: filename,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   })
   const exports = {}
   const imports = { ...fixtures, ...overrides }
@@ -53,7 +55,8 @@ function setup({ id = master, sub = id, method = 'password', dbError = null } = 
     COMPASS_DATABASE_SIGNING_JWK: sqlKey,
   })
   const auth = {
-    async signInWithPassword() { return { data: { user: { id } } } },
+    attempts: 0,
+    async signInWithPassword() { auth.attempts++; return { data: { user: { id } } } },
     async getClaims() { return { data: { claims: { sub, amr: [{ method }] } } } },
     async signOut({ scope }) { auth.signedOut = scope },
   }
@@ -73,10 +76,12 @@ function setup({ id = master, sub = id, method = 'password', dbError = null } = 
     },
   })
   const finish = route('callback').GET
-  const password = (from = origin) => route('password').POST(new Request(origin + '/auth/password', {
-    method: 'POST', headers: { origin: from }, body: JSON.stringify({ email: 'fixture@example.invalid', password: 'test' }),
+  const password = (from = origin, fallback = '') => route('password').POST(new NextRequest(origin + '/auth/password', {
+    method: 'POST', headers: { origin: from, host: new URL(origin).host, cookie: entra.fallbackCookie + '=' + fallback },
+    body: JSON.stringify({ email: 'fixture@example.invalid', password: 'test' }),
   }))
-  return { auth, finish, password, session }
+  const logout = () => route('logout').POST(new Request(origin + '/auth/logout', { method: 'POST', headers: { origin } }))
+  return { auth, finish, password, session, logout }
 }
 async function flow(base = origin, check = false) {
   const page = '/quotes/prices?q=private'
@@ -92,7 +97,7 @@ async function flow(base = origin, check = false) {
     new NextRequest(base + '/auth/callback?' + new URLSearchParams({ state: query.get('state'), ...args }), {
       headers: { host, cookie: cookieHeader },
     })
-  return { page, location, query, request, cookie }
+  return { page, location, query, request, cookie, fallback: res.cookies.get(entra.fallbackCookie)?.value }
 }
 async function identity(nonce, extra = {}, key = signing.privateKey) {
   const now = Math.floor(Date.now() / 1000)
@@ -152,8 +157,10 @@ test('optional production sign-in needs a published database key and preserves s
     assert.equal(init.body, undefined)
     return Response.json({ keys })
   })
-  assert.equal((await password()).status, 200)
-  assert.equal((await flow()).query.get('error'), 'sso_unavailable')
+  assert.equal((await password()).status, 403)
+  const unavailable = await flow()
+  assert.equal(unavailable.query.get('error'), 'sso_unavailable')
+  assert.equal((await password(origin, unavailable.fallback)).status, 200)
   keys = [{ ...pub, x: 'different' }]
   assert.equal((await options()).microsoft, false)
   keys = [pub]
@@ -165,7 +172,7 @@ test('optional production sign-in needs a published database key and preserves s
     const previous = process.env[name]
     process.env[name] = value
     assert.equal((await options()).microsoft, false)
-    assert.equal((await password()).status, 200)
+    assert.equal((await password(origin, (await flow()).fallback)).status, 200)
     process.env[name] = previous
   }
   const { query, request, page } = await flow()
@@ -179,7 +186,9 @@ test('optional production sign-in needs a published database key and preserves s
   assert.equal(account.local, null)
   assert.equal(session.lookups, 1)
   assert.equal((await jose.jwtVerify(session.dbToken, db.publicKey)).payload.sub, staff)
-  assert.equal((await password()).status, 200)
+  assert.equal((await password()).status, 403)
+  const failed = await finish((await flow()).request({ error: 'temporarily_unavailable' }))
+  assert.equal((await password(origin, failed.cookies.get(entra.fallbackCookie).value)).status, 200)
   process.env.ENTRA_ACCOUNT_MAP = JSON.stringify({ [makeId(8)]: staff })
   assert.equal(await entra.readWorkspaceSession(config.getAuthConfig(), cookie), null)
   const unmapped = await flow()
@@ -198,6 +207,7 @@ test('workspace login denies a verified but unmapped Microsoft user before a dat
   assert.equal(new URL(res.headers.get('location')).searchParams.get('error'), 'access_denied')
   assert.equal(session.lookups, 0)
   assert.equal(res.cookies.has(entra.sessionCookie), false)
+  assert.equal(res.cookies.get(entra.fallbackCookie).value, '')
   assert.equal(res.cookies.has(entra.checkCookie), false)
 })
 
@@ -248,6 +258,8 @@ test('only localhost in development preview offers the group check, with no acco
   assert.equal(config.microsoftAvailable(config.getAuthConfig()), true)
   assert.equal(await entra.readWorkspaceSession(config.getAuthConfig(), lastResult), null)
   const pending = await flow(local, true)
+  const diagnostic = await finish(pending.request({ error: 'server_error' }))
+  assert.equal(diagnostic.cookies.get(entra.fallbackCookie).value, '')
   process.env.AUTH_MODE = 'm365'
   const stopped = await finish(pending.request())
   assert.equal(new URL(stopped.headers.get('location')).searchParams.get('error'), 'sso_unavailable')
@@ -260,14 +272,82 @@ test('no code exchange for invalid state, tampering, provider errors or cancella
   let contacted = false
   t.mock.method(globalThis, 'fetch', async () => { contacted = true })
   for (const req of [request({ state: 'wrong', code: 'fixture' }), request(undefined, ''), request(undefined, 'compass-signin=fake'),
-    request({ error: 'access_denied', error_description: 'private-detail' }), request({ error: 'server_error' })]) {
+    request({ error: 'access_denied', error_description: 'private-detail' }), request({}),
+    request({ error: 'server_error', state: 'wrong' }), request({ error: 'server_error' }, '')]) {
     const res = await finish(req)
     assert.equal(new URL(res.headers.get('location')).pathname, '/login')
     assert.equal(res.headers.get('location').includes('private-detail'), false)
     assert.equal(res.cookies.has('compass-entra'), false)
     assert.equal(res.cookies.get('compass-signin').value, '')
+    assert.equal(res.cookies.get(entra.fallbackCookie).value, '')
   }
   assert.equal(contacted, false)
+})
+
+test('the login page renders password controls only for a matching fallback or password-only mode', async () => {
+  const { finish } = setup()
+  const LoginForm = load('app/login/LoginForm.tsx', {
+    'next/image': { default: () => null },
+    './PasswordForm': load('app/login/PasswordForm.tsx'),
+  })
+  const jar = new Map()
+  const page = load('app/login/page.tsx', {
+    './LoginForm': LoginForm,
+    'next/headers': { cookies: async () => jar, headers: async () => new Headers({ host: new URL(origin).host }) },
+  }).default
+  const html = async error => renderToStaticMarkup(await page({ searchParams: Promise.resolve({ error, next: '/onboarding' }) }))
+  assert.match(await html(), /Sign in with Microsoft 365/)
+  for (const error of [undefined, 'sso_failed', 'sso_provider', 'sso_account', 'sso_unavailable', 'access_denied']) {
+    assert.doesNotMatch(await html(error), /password|master account/i)
+  }
+  const failure = await finish((await flow()).request({ error: 'server_error' }))
+  const marker = failure.cookies.get(entra.fallbackCookie)
+  jar.set(entra.fallbackCookie, marker)
+  assert.match(await html('sso_provider'), /Use Compass password/)
+  assert.match(await html('sso_provider'), /next=%2Fonboarding/)
+  assert.doesNotMatch(await html('sso_account'), /password/i)
+  assert.doesNotMatch(await html(), /password/i)
+  jar.set(entra.fallbackCookie, { value: marker.value + 'broken' })
+  assert.doesNotMatch(await html('sso_provider'), /password/i)
+  process.env.AUTH_MODE = 'password'
+  assert.match(await html(), /type="password"/)
+})
+
+test('a short-lived Microsoft failure marker allows a retry without granting a session', async t => {
+  const { auth, finish, password, logout } = setup()
+  const { request, fallback } = await flow()
+  assert.equal(fallback, '')
+  const failed = await finish(request({ error: 'server_error' }))
+  const marker = failed.cookies.get(entra.fallbackCookie)
+  assert.equal(marker.maxAge, 300)
+  assert.ok(marker.httpOnly && marker.secure)
+  assert.equal(marker.sameSite, 'lax')
+  const settings = config.getAuthConfig()
+  assert.equal(await entra.readPasswordFallback(settings, marker.value), 'sso_provider')
+  assert.equal(await entra.readWorkspaceSession(settings, marker.value), null)
+  for (const invalid of ['', 'sso_provider', marker.value + 'modified', (await entra.beginSignIn(settings, origin, '/')).cookie]) {
+    assert.equal((await password(origin, invalid)).status, 403)
+  }
+  assert.equal(auth.attempts, 0)
+  const accepted = await password(origin, marker.value)
+  assert.equal(accepted.status, 200)
+  assert.equal(accepted.cookies.get(entra.fallbackCookie).value, '')
+  assert.equal((await logout()).cookies.get(entra.fallbackCookie).value, '')
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 301000 })
+  assert.equal((await password(origin, marker.value)).status, 403)
+  assert.equal(auth.attempts, 1)
+})
+
+test('only service failures during exchange allow password fallback', async t => {
+  const { finish } = setup()
+  const { request } = await flow()
+  let error = 'invalid_grant'
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error }, { status: 400 }))
+  const rejected = await finish(request())
+  assert.equal(rejected.cookies.get(entra.fallbackCookie).value, '')
+  error = 'temporarily_unavailable'
+  const failed = await finish(request())
+  assert.ok(failed.cookies.get(entra.fallbackCookie).value)
 })
 
 test('callback establishes an encrypted session and an RLS credential for the mapped UUID', async t => {
@@ -283,6 +363,7 @@ test('callback establishes an encrypted session and an RLS credential for the ma
   const res = await finish(request())
   assert.equal(res.headers.get('location'), origin + page)
   const cookie = res.cookies.get('compass-entra').value
+  assert.equal(res.cookies.get(entra.fallbackCookie).value, '')
   const principal = await entra.readWorkspaceSession(config.getAuthConfig(), cookie)
   assert.equal(principal.id, staff)
   assert.equal(principal.role, 'editor')
@@ -302,17 +383,22 @@ test('no session if the database rejects the signed identity', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({ id_token: await identity(query.get('nonce')) }))
   const res = await finish(request())
   assert.equal(new URL(res.headers.get('location')).searchParams.get('error'), 'sso_database')
+  assert.equal(await entra.readPasswordFallback(config.getAuthConfig(), res.cookies.get(entra.fallbackCookie).value), 'sso_database')
   assert.equal(res.cookies.has('compass-entra'), false)
 })
 test('emergency password login is same-origin, independent of Microsoft and restricted to one UUID', async () => {
   const valid = setup()
   delete process.env.COMPASS_DATABASE_SIGNING_JWK
   delete process.env.M365_SSO_CLIENT_SECRET
+  assert.equal((await valid.password()).status, 403)
+  assert.equal((await valid.password(origin, (await flow()).fallback)).status, 200)
+  delete process.env.COMPASS_SESSION_SECRET
   assert.equal((await valid.password()).status, 200)
   assert.equal((await valid.password('https://other.example')).status, 403)
   for (const opts of [{ id: staff }, { sub: staff }, { method: 'oauth' }]) {
-    const { auth, password } = setup(opts)
-    assert.equal((await password()).status, 403)
+    const { auth, password, finish } = setup(opts)
+    const failed = await finish((await flow()).request({ error: 'server_error' }))
+    assert.equal((await password(origin, failed.cookies.get(entra.fallbackCookie).value)).status, 403)
     assert.equal(auth.signedOut, 'local')
   }
 })

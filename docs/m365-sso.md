@@ -194,12 +194,24 @@ If a standby key already occupies that slot or a migration is required,
 review the project's key history before making changes. The application's
 signed user token must pass a Data API check before login completes.
 
-Set `AUTH_MODE=m365-optional` last and redeploy. The Microsoft button is
-limited to the configured host and requires a matching public key in the
-project's discovery endpoint. Password access stays available even when
-the Microsoft settings or key publication are incomplete. An emergency
-UUID can be reserved at this stage but is optional. If supplied, exclude
-it from the staff map. Leave the token hook and password provider unchanged.
+Set `AUTH_MODE=m365-optional` last and redeploy. Once configured, Compass
+shows Microsoft 365 first. Starting sign-in checks the configured host and
+the published database key. If Microsoft is unavailable or Compass cannot
+complete the connection, the returned login page offers **Use Compass
+password**. A cancellation, an invalid sign-in state or an access denial
+does not offer this option.
+
+Compass checks an encrypted, five-minute cookie before offering the fallback
+and before accepting a password. The login URL alone cannot enable it.
+Starting again, signing in or signing out clears the cookie. It grants no
+account access. In optional mode, existing password accounts remain eligible.
+In enforced mode, only the emergency account is eligible. Keep the emergency
+UUID out of the staff map. Password-only installations and installations
+without a usable session key retain their existing password access.
+
+The fallback check applies to Compass. Optional mode leaves the underlying
+Supabase password provider and token hook unchanged. Follow section 6 for
+enforcement at the database provider.
 
 Test both login methods in separate browsers, including account settings,
 group-based pricing, private drafts and logout. Use `AUTH_MODE=password`
@@ -216,7 +228,8 @@ and redeploy to roll back to password-only access.
 3. In separate browser sessions, verify that an administrator can view and
    edit the price list, that an ordinary user cannot open it and that users
    outside both groups cannot enter Compass. Verify a user cannot
-   open someone else's drafts, then test logout and the emergency password.
+   open someone else's drafts, then test logout and the emergency password
+   using a simulated Microsoft service failure in an isolated test environment.
 4. For live use set AUTH_APP_URL to https://compass.fixingit.tech and
    AUTH_MODE to m365. Deploy all instances together. Keep an authenticated
    Supabase administrator available to roll back the change.

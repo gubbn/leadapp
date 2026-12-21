@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthOrigin } from '@/lib/authConfig'
-import { linkCookie, sessionCookie, stateCookie } from '@/lib/entra'
+import { fallbackCookie, linkCookie, sessionCookie, stateCookie } from '@/lib/entra'
 import { createSupabaseServerClient } from '@/lib/supabaseServer'
 
 export async function POST(request: Request) {
@@ -11,6 +11,7 @@ export async function POST(request: Request) {
   response.cookies.delete(sessionCookie)
   response.cookies.delete(stateCookie)
   response.cookies.delete(linkCookie)
+  response.cookies.delete(fallbackCookie)
   const supabase = await createSupabaseServerClient()
   await supabase.auth.signOut({ scope: 'local' })
   return response

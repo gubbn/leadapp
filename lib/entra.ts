@@ -10,6 +10,8 @@ export const sessionCookie = 'compass-entra'
 export const stateCookie = 'compass-signin'
 export const linkCookie = 'compass-connect'
 export const checkCookie = 'compass-group-check'
+export const fallbackCookie = 'compass-retry'
+export const fallbackLifetime = 300
 export const checkLifetime = 120
 export const flowLifetime = 600
 const random = () => randomBytes(32).toString('base64url')
@@ -25,7 +27,7 @@ function key(config: AuthConfig) {
   return hash(config.sessionSecret)
 }
 
-type Purpose = 'signin' | 'session' | 'group-check' | 'connect'
+type Purpose = 'signin' | 'session' | 'group-check' | 'connect' | 'password-fallback'
 
 function envelope(config: AuthConfig, purpose: Purpose, data: Record<string, unknown>, expires: number) {
   return new EncryptJWT(data).setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
@@ -39,6 +41,24 @@ async function open(config: AuthConfig, purpose: Purpose, token: string) {
     keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'], requiredClaims: ['exp', 'iat'],
   })
   return payload
+}
+
+// Allows a password attempt for a few minutes. This is never a workspace session.
+export type FallbackReason = 'sso_unavailable' | 'sso_provider' | 'sso_database' | 'sso_account'
+
+export function createPasswordFallback(config: AuthConfig, reason: FallbackReason) {
+  return envelope(config, 'password-fallback', { reason, strict: config.ssoEnabled },
+    Math.floor(Date.now() / 1000) + fallbackLifetime)
+}
+
+export async function readPasswordFallback(config: AuthConfig, token?: string) {
+  if (!token) return null
+  try {
+    const { reason, strict } = await open(config, 'password-fallback', token)
+    return strict === config.ssoEnabled && typeof reason === 'string' ? reason : null
+  } catch {
+    return null
+  }
 }
 
 export async function beginSignIn(config: AuthConfig, origin: string, next: string, checkOnly = false) {
@@ -87,6 +107,9 @@ export async function exchangeCode(config: AuthConfig, flow: Awaited<ReturnType<
     // Provider responses may contain identifiers. Keep only the numeric diagnostic.
     const number = body.error_codes?.[0]
     if (Number.isSafeInteger(number)) console.warn('Microsoft sign-in failed', 'AADSTS' + number)
+    if (body.error === 'invalid_grant' || body.error === 'access_denied' || body.error === 'invalid_request') {
+      return { error: 'sso_failed' } as const
+    }
     throw Error('Microsoft exchange failed')
   }
   return verifyMicrosoft(config, body.id_token, flow.nonce)

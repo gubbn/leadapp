@@ -56,8 +56,15 @@ export function groupCheckAvailable(c: AuthConfig, host: string | null) {
     microsoftConfigured(c)
 }
 
+// With a session key we can record a failed attempt even during a configuration
+// outage. Check provider readiness when the user actually starts sign-in.
+export function microsoftFirst(config: AuthConfig, host: string | null) {
+  if (config.ssoEnabled || config.optional) return config.sessionSecret.length >= 32
+  return localConnection(config) ? groupCheckAvailable(config, host) : microsoftAvailable(config)
+}
+
 export async function getLoginOptions(config = getAuthConfig(), host: string | null = null) {
-  let microsoft = localConnection(config) ? groupCheckAvailable(config, host) : microsoftAvailable(config)
+  let microsoft = microsoftFirst(config, host) && microsoftAvailable(config)
   if (config.optional) {
     const origin = process.env.AUTH_APP_URL?.trim().replace(/\/$/, '')
     microsoft = Boolean(microsoft && host && origin === 'https://' + host && await databaseKeyPublished())

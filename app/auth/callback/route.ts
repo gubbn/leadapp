@@ -1,7 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getAuthConfig, getAuthOrigin, getLoginOptions, groupCheckAvailable, localConnection } from '@/lib/authConfig'
 import { accountIdFor } from '@/lib/authPolicy'
-import { beginConnection, checkCookie, checkLifetime, cookieOptions, createGroupCheck, createWorkspaceSession, exchangeCode, flowLifetime, linkCookie, sessionCookie, stateCookie, verifyFlow } from '@/lib/entra'
+import { beginConnection, checkCookie, checkLifetime, cookieOptions, createGroupCheck, createPasswordFallback,
+  createWorkspaceSession, exchangeCode, fallbackCookie, fallbackLifetime, type FallbackReason, flowLifetime,
+  linkCookie, sessionCookie, stateCookie, verifyFlow } from '@/lib/entra'
 import { localAccount, localBinding } from '@/lib/previewDatabase'
 import { createDatabaseClient, databaseToken, mappedUser } from '@/lib/compassDatabase'
 import { createSupabaseServerClient } from '@/lib/supabaseServer'
@@ -23,6 +25,7 @@ export async function GET(request: NextRequest) {
     response.headers.set('Cache-Control', 'no-store')
     response.headers.set('Referrer-Policy', 'no-referrer')
     response.cookies.set(stateCookie, '', cookieOptions(origin, 0))
+    response.cookies.set(fallbackCookie, '', cookieOptions(origin, 0))
     if (ticket) response.cookies.set(linkCookie, ticket, cookieOptions(origin, flowLifetime))
     if (checkResult) response.cookies.set(checkCookie, checkResult, { ...cookieOptions(origin, checkLifetime), path: '/login' })
     return response
@@ -34,12 +37,22 @@ export async function GET(request: NextRequest) {
   if (!flow) return finish('sso_failed')
   const local = localConnection(config)
   const host = request.headers.get('host')
-  if (flow.checkOnly ? !groupCheckAvailable(config, host) : !(await getLoginOptions(config, host)).microsoft) {
-    return finish('sso_unavailable')
-  }
   next = flow.next
+  const failed = async (reason: FallbackReason) => {
+    const response = finish(reason)
+    if (!flow.checkOnly) {
+      response.cookies.set(fallbackCookie, await createPasswordFallback(config, reason), cookieOptions(origin, fallbackLifetime))
+    }
+    return response
+  }
   const code = params.get('code')
-  if (params.has('error') || !code) return finish(params.get('error') === 'server_error' ? 'sso_provider' : 'sso_failed')
+  const error = params.get('error')
+  if (error !== null || !code) {
+    return !code && (error === 'server_error' || error === 'temporarily_unavailable') ? failed('sso_provider') : finish('sso_failed')
+  }
+  if (flow.checkOnly ? !groupCheckAvailable(config, host) : !(await getLoginOptions(config, host)).microsoft) {
+    return failed('sso_unavailable')
+  }
 
   try {
     const result = await exchangeCode(config, flow, code)
@@ -62,14 +75,14 @@ export async function GET(request: NextRequest) {
     } else if (!id) {
       return finish('access_denied')
     } else if (!await mappedUser(id)) {
-      return finish(config.optional ? 'sso_account' : 'access_denied')
+      return config.optional ? failed('sso_account') : finish('access_denied')
     }
     const principal = { ...identity, id, binding }
 
     // Confirm this project's Data API accepts our RLS token before setting a session.
     const { token } = credentials ?? await databaseToken(principal.id, principal.expires)
     const { error } = await createDatabaseClient(token).from('companies').select('id').limit(0)
-    if (error) return finish('sso_database')
+    if (error) return failed('sso_database')
     const session = await createWorkspaceSession(config, principal)
     if (request.cookies.getAll().some(c => c.name.startsWith('sb-') && c.name.includes('-auth-token'))) {
       const previous = await createSupabaseServerClient()
@@ -80,6 +93,6 @@ export async function GET(request: NextRequest) {
     return response
   } catch {
     // Never relay codes, tokens or provider diagnostics to the browser.
-    return finish('sso_provider')
+    return failed('sso_provider')
   }
 }

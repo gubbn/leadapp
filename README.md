@@ -59,7 +59,8 @@ For direct Microsoft Entra sign-in, group-based pricing permissions and one
 emergency password account, follow [the SSO setup guide](docs/m365-sso.md).
 Use `AUTH_MODE=m365-preview` for local development. In production,
 [`AUTH_MODE=m365-optional`](docs/m365-sso.md#5-offer-microsoft-365-alongside-passwords)
-keeps password sign-in available while testing the live Microsoft flow.
+starts with Microsoft 365 and offers a five-minute Compass password fallback
+after a sign-in service failure.
 Reserve `AUTH_MODE=m365` for enforcement after testing emergency access.
 Supabase remains the database and enforces row policies.
 

@@ -1,12 +1,11 @@
-'use client'
-
-import { Suspense, useState } from 'react'
 import Image from 'next/image'
-import { useSearchParams } from 'next/navigation'
 import { ArrowRight, CheckCircle2, LockKeyhole, Radar, ShieldCheck } from 'lucide-react'
-import { safeNextPath } from '@/lib/authPolicy'
+import PasswordForm from './PasswordForm'
 
 type LoginOptions = {
+  next: string
+  error?: string
+  allowPassword: boolean
   ssoEnabled: boolean
   microsoft: boolean
   preview: boolean
@@ -15,28 +14,13 @@ type LoginOptions = {
   result: { oid: string; administrator: boolean } | null
 }
 
-export default function LoginForm(props: LoginOptions) {
-  return (
-    <Suspense fallback={<LoginLoading />}>
-      <LoginContent {...props} />
-    </Suspense>
-  )
-}
-
-function LoginContent({ ssoEnabled, microsoft, preview, canCheck, result, linkEmail }: LoginOptions) {
-  const searchParams = useSearchParams()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [isSigningIn, setIsSigningIn] = useState(false)
-  const [errorMessage, setErrorMessage] = useState('')
-  const [showMasterLogin, setShowMasterLogin] = useState(false)
-  const next = safeNextPath(searchParams.get('next'))
+export default function LoginForm({ ssoEnabled, microsoft, allowPassword, preview, canCheck, result, linkEmail, next, error }: LoginOptions) {
   const signInErrors: Record<string, string> = {
     sso_unavailable: 'Microsoft 365 sign-in is unavailable. Please contact your administrator.',
     sso_provider: 'Compass couldn’t complete the connection to Microsoft 365. Ask your administrator to check the sign-in configuration.',
     sso_database: 'Microsoft sign-in succeeded, but Compass could not connect to the database. Contact your administrator.',
     sso_failed: 'Microsoft 365 sign-in did not complete. Please try again.',
-    sso_account: 'Microsoft verified your identity, but Compass could not verify the linked account. Use Compass password and ask your administrator to check database access.',
+    sso_account: 'Compass could not verify the linked account. Ask your administrator to check database access.',
     account_mismatch: 'Choose the Microsoft work account that matches your existing Compass login.',
     different_connection: 'This computer is connected to a different Microsoft account. Choose the account you connected, or disconnect it in Compass Settings before switching.',
     group_claim_missing: 'Microsoft sent no groups. In the Compass app registration, add a groups claim to the ID token. If you use assigned groups, check the enterprise app assignments and direct membership.',
@@ -45,32 +29,7 @@ function LoginContent({ ssoEnabled, microsoft, preview, canCheck, result, linkEm
     group_check_failed: 'Microsoft returned group IDs, but neither Compass group matched. Check which account you chose and its direct membership in Compass-Administrators or Compass-Users.',
     access_denied: 'This Microsoft account does not have Compass access. Ask your administrator to check your group membership and account link.',
   }
-  const displayedError = errorMessage || signInErrors[searchParams.get('error') || ''] || ''
-
-  async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setIsSigningIn(true)
-    setErrorMessage('')
-
-    try {
-      const response = await fetch(linkEmail ? '/auth/connection' : '/auth/password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(linkEmail ? { password } : { email, password }),
-      })
-      const result = await response.json()
-      if (!response.ok) {
-        setErrorMessage(result.error || 'Sign-in failed. Please try again.')
-        setIsSigningIn(false)
-        return
-      }
-      setPassword('')
-      window.location.assign(linkEmail ? safeNextPath(result.next) : next)
-    } catch {
-      setErrorMessage('Sign-in is temporarily unavailable. Please try again.')
-      setIsSigningIn(false)
-    }
-  }
+  const displayedError = error && Object.hasOwn(signInErrors, error) ? signInErrors[error] : ''
 
   return (
     <main className="grid min-h-screen bg-stone-950 text-white lg:grid-cols-[1.05fr_0.95fr]">
@@ -180,53 +139,12 @@ function LoginContent({ ssoEnabled, microsoft, preview, canCheck, result, linkEm
               </a>
               <p className="text-center text-xs leading-5 text-stone-500">Use your authorised work account.</p>
               </> : <p role="alert" className="text-sm font-bold text-red-700">Microsoft 365 sign-in is unavailable. Contact your administrator.</p>}
-              <button type="button" aria-expanded={showMasterLogin} aria-controls="password-login" onClick={() => setShowMasterLogin(!showMasterLogin)} className="w-full text-center text-xs font-bold text-stone-600 underline underline-offset-4">
-                {showMasterLogin ? 'Hide password sign-in' : ssoEnabled ? 'Emergency password sign-in' : 'Use Compass password'}
-              </button>
             </div>
           ) : null}
 
-          {linkEmail || (!microsoft && !ssoEnabled) || showMasterLogin ? <>
-          {ssoEnabled ? <p className="mt-6 text-sm text-stone-600">Emergency access using the master account’s email and password.</p> : null}
-          <form id="password-login" onSubmit={handleLogin} className="mt-8 space-y-5">
-            <label className="block">
-              <span className="text-xs font-black text-stone-700">Email address</span>
-              <input
-                type="email"
-                value={linkEmail ?? email}
-                readOnly={Boolean(linkEmail)}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                autoComplete="email"
-                placeholder="you@fixingit.co.uk"
-                className="form-input mt-2 py-3"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs font-black text-stone-700">{linkEmail ? 'Existing Compass password' : 'Password'}</span>
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                className="form-input mt-2 py-3"
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={isSigningIn}
-              className="group flex w-full items-center justify-center gap-2 rounded-xl bg-stone-950 px-4 py-3.5 text-sm font-black text-white shadow-[0_12px_30px_rgba(16,19,18,0.15)] transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSigningIn ? 'Signing in…' : linkEmail ? 'Connect and sign in' : ssoEnabled ? 'Sign in as master account' : 'Enter Compass'}
-              {!isSigningIn ? <ArrowRight size={17} className="transition group-hover:translate-x-0.5" /> : null}
-            </button>
-          </form>
-          {linkEmail && <a href="/login" className="mt-4 block text-center text-sm font-bold text-stone-600 underline">Cancel and return to sign-in</a>}
-          </> : null}
+          {(linkEmail || allowPassword) && (
+            <PasswordForm linkEmail={linkEmail} next={next} collapsible={!linkEmail && (microsoft || ssoEnabled)} />
+          )}
           {canCheck && microsoft && !linkEmail && !result &&
             <a href={`/auth/microsoft?check=1&next=${encodeURIComponent(next)}`} className="mt-5 block text-center text-xs text-stone-500 underline underline-offset-4">Check Microsoft 365 access</a>}
 
@@ -235,17 +153,6 @@ function LoginContent({ ssoEnabled, microsoft, preview, canCheck, result, linkEm
           </p>
         </div>
       </section>
-    </main>
-  )
-}
-
-function LoginLoading() {
-  return (
-    <main className="grid min-h-screen place-items-center bg-stone-950 text-white">
-      <div className="flex items-center gap-3 text-sm font-bold text-stone-400">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
-        Preparing your workspace…
-      </div>
     </main>
   )
 }
