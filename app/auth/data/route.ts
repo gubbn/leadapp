@@ -17,7 +17,7 @@ async function data(request: NextRequest) {
       !/^(?:rpc\/)?[a-zA-Z_][a-zA-Z_0-9]*$/.test(resource)) return denied()
   const session = await readWorkspaceSession(c, request.cookies.get(sessionCookie)?.value)
   if (!session?.local) return denied()
-  const account = await localAccount(c, session.local.oid, session.local.binding)
+  const account = await localAccount(c, session.local.oid, session.local.binding, session)
   if (!account || account.user.id !== session.id) return denied()
 
   const target = new URL('/rest/v1/' + resource, process.env.NEXT_PUBLIC_SUPABASE_URL!)

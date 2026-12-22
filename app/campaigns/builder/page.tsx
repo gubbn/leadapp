@@ -1,5 +1,7 @@
 'use client'
 
+import { outcomeLabel } from '@/lib/relationship'
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
@@ -1152,7 +1154,7 @@ function getCampaignRelationshipStatus(outcome: string | null, companyTags: unkn
 
   return {
     campaign_relationship_status: 'prospect',
-    campaign_relationship_note: outcome || 'No customer/quote outcome.',
+    campaign_relationship_note: outcomeLabel(outcome || 'No customer/quote outcome.'),
   }
 }
 
@@ -1250,7 +1252,7 @@ function downloadCsvRows(campaignName: string, rows: CampaignRow[]) {
       row.size_band,
       row.days_since_last_contact,
       row.next_contact_opportunity,
-      row.outcome,
+      outcomeLabel(row.outcome ?? ''),
     ]
       .map(csvEscape)
       .join(','),

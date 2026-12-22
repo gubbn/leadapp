@@ -1,10 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { hasInternalCompanyTag } from './companyTags'
 import { normalizeDealStage } from './crm'
 import { daysSinceQuoteAction, isMissingQuoteActionColumns, OPEN_QUOTE_STATUSES, QUOTE_ACTION_COLUMNS, type QuoteActionDates } from './quoteActions'
 
 export type Company = {
   id: string
   company_name: string
+  tags?: string[]
   prospecting_status?: 'research' | 'qualified' | 'nurture' | 'disqualified'
   relationship_status?: string | null
   customer_contract_end?: string | null
@@ -56,8 +58,8 @@ export type NextAction = {
   deal?: Deal
 }
 
-async function loadOpenQuotes(client: SupabaseClient) {
-  const baseColumns = 'id,quote_number,issued_on,chase_due_date,status,companies(id,company_name)'
+async function loadOpenQuotes(client: SupabaseClient, companyColumns: string) {
+  const baseColumns = 'id,quote_number,issued_on,chase_due_date,status,companies(' + companyColumns + ')'
   const optionalColumns = new Set(['deal_id', QUOTE_ACTION_COLUMNS])
   while (true) {
     const result = await client.from('quotes').select([baseColumns, ...optionalColumns].join(','))
@@ -70,24 +72,38 @@ async function loadOpenQuotes(client: SupabaseClient) {
 }
 
 type TodayQueue = { companies: Company[]; contacts: Contact[]; tasks: Task[]; deals: Deal[]; quotes: Quote[] }
+type TaskLink = { companies?: { tags: string[] } | null }
+type QueueTask = Omit<Task, 'deals'> & {
+  contacts?: TaskLink | null
+  deals: (TaskLink & { id: string; name: string }) | null
+}
 
-export async function loadTodayQueue(client: SupabaseClient) {
+export async function loadTodayQueue(client: SupabaseClient, audience: 'workspace' | 'shared-digest' = 'workspace') {
+  // The shared email uses service_role. Check each linked company before
+  // deduplication, including tasks linked only through a deal or contact.
+  const shared = audience === 'shared-digest'
+  const fields = shared ? 'id,company_name,tags' : 'id,company_name'
+  const company = 'companies(' + fields + ')'
+  const taskLinks = shared ? 'deals(id,name,companies(tags)),contacts(companies(tags))' : 'deals(id,name)'
   const [companies, contacts, tasks, deals, quotes] = await Promise.all([
-    client.from('companies').select('id,company_name,prospecting_status,relationship_status,customer_contract_end').order('company_name'),
-    client.from('contacts').select('id,first_name,last_name,next_contact_opportunity,companies(id,company_name)').eq('is_active', true),
-    client.from('crm_tasks').select('id,title,due_date,priority,status,company_id,companies(id,company_name),deals(id,name)')
-      .in('status', ['open', 'in_progress']).order('due_date', { nullsFirst: false }),
-    client.from('deals').select('id,name,stage,annual_value,next_action,next_action_due,updated_at,companies(id,company_name)')
-      .not('stage', 'in', '("won","lost","abandoned")').order('updated_at', { ascending: false }),
-    loadOpenQuotes(client),
+    client.from('companies').select(fields + ',prospecting_status,relationship_status,customer_contract_end').order('company_name').returns<Company[]>(),
+    client.from('contacts').select('id,first_name,last_name,next_contact_opportunity,' + company).eq('is_active', true).returns<Contact[]>(),
+    client.from('crm_tasks').select('id,title,due_date,priority,status,company_id,' + company + ',' + taskLinks)
+      .in('status', ['open', 'in_progress']).order('due_date', { nullsFirst: false }).returns<QueueTask[]>(),
+    client.from('deals').select('id,name,stage,annual_value,next_action,next_action_due,updated_at,' + company)
+      .not('stage', 'in', '("won","lost","abandoned")').order('updated_at', { ascending: false }).returns<Deal[]>(),
+    loadOpenQuotes(client, fields),
   ])
 
+  const visible = (row: { companies: Company | Company[] | null }) =>
+    !shared || !hasInternalCompanyTag(firstCompany(row.companies)?.tags)
   return {
-    companies: dedupeCompanies((companies.data ?? []) as Company[]),
-    contacts: dedupeContacts((contacts.data ?? []) as Contact[]),
-    tasks: (tasks.data ?? []) as Task[],
-    deals: (deals.data ?? []) as Deal[],
-    quotes: quotes.data ?? [],
+    companies: dedupeCompanies((companies.data ?? []).filter(c => !shared || !hasInternalCompanyTag(c.tags))),
+    contacts: dedupeContacts((contacts.data ?? []).filter(visible)),
+    tasks: (tasks.data ?? []).filter(row => visible(row) && (!shared ||
+      (!hasInternalCompanyTag(row.contacts?.companies?.tags) && !hasInternalCompanyTag(row.deals?.companies?.tags)))),
+    deals: (deals.data ?? []).filter(visible),
+    quotes: (quotes.data ?? []).filter(visible),
     error: [companies.error, contacts.error, tasks.error, deals.error, quotes.error].find(Boolean) ?? null,
   }
 }

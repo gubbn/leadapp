@@ -371,11 +371,20 @@ test('callback establishes an encrypted session and an RLS credential for the ma
   const { payload } = await jose.jwtVerify(session.dbToken, db.publicKey)
   assert.equal(payload.sub, staff)
   assert.equal(payload.role, 'authenticated')
+  assert.equal(payload.compass_admin, true)
   assert.ok(payload.exp - payload.iat <= 300)
   assert.equal(payload.groups, undefined)
   assert.equal(res.headers.get('set-cookie').includes(idToken), false)
   process.env.ENTRA_GROUP_ADMINISTRATORS = makeId(9)
   assert.equal(await entra.readWorkspaceSession(config.getAuthConfig(), cookie), null)
+})
+
+test('ordinary staff database tokens cannot claim administrator access', async () => {
+  setup()
+  const { token } = await database.databaseToken(staff, Math.floor(Date.now() / 1000) + 120, false)
+  const { payload } = await jose.jwtVerify(token, db.publicKey)
+  assert.equal(payload.compass_admin, false)
+  assert.equal(payload.role, 'authenticated')
 })
 test('no session if the database rejects the signed identity', async t => {
   const { finish } = setup({ dbError: { code: 'failed' } })

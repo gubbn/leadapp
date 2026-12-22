@@ -1,5 +1,7 @@
 'use client'
 
+import { cleanOutcome, outcomeLabel } from '@/lib/relationship'
+
 import type { ReactNode } from 'react'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -62,6 +64,7 @@ const outcomeOptions = [
   'Contacted',
   'Interested',
   'Not interested',
+  'Negative',
   'Call booked',
   'Quote sent',
   'Customer',
@@ -534,7 +537,7 @@ function ContactsContent() {
                       </span>
 
                       <select
-                        value={contact.outcome ?? ''}
+                        value={cleanOutcome(contact.outcome ?? '') === 'negative' ? 'Negative' : contact.outcome ?? ''}
                         onChange={(event) =>
                           updateLocalContact(
                             contact.id,
@@ -546,7 +549,7 @@ function ContactsContent() {
                       >
                         {outcomeOptions.map((option) => (
                           <option key={option} value={option}>
-                            {option || 'No outcome'}
+                            {outcomeLabel(option) || 'No outcome'}
                           </option>
                         ))}
                       </select>

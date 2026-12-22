@@ -269,8 +269,7 @@ Apply [`docs/warranty-customers.sql`](docs/warranty-customers.sql) after the
 warranty table and CRM company status and tags have been set up. Reapply the
 script on existing installations to enable company matching for ad-hoc entries.
 Select a customer, an internal company, or **Add ad-hoc warranty** when adding a
-warranty. To include your own business, open its company record and select
-**Internal company** under **Edit details**.
+warranty. Microsoft administrators can [mark their own business as internal](#internal-companies).
 If you enter a name, Compass checks for matching companies when you save. Pick
 an existing match or, when there is no exact match, create a customer company.
 Leave the name blank to save an unlinked warranty. Linked warranties appear on
@@ -294,6 +293,38 @@ once, then add tags such as `#customer` or `#screenpop` while editing a company.
 The campaign builder can include or exclude companies using any saved tag;
 `#customer` marks a company as an existing customer, while `#screenpop`
 identifies companies added through the Little Black Book.
+
+## Internal companies
+
+Apply [internal-companies.sql](docs/internal-companies.sql) in the CRM Supabase
+project **before deploying**. Run it after the company tags, warranty customers,
+maintenance visits and other CRM scripts. Reapply it if you reinstall those
+scripts or add optional modules. It restricts existing records as well as new
+ones. Verify the [Microsoft database signing key](docs/m365-sso.md#4-establish-database-trust)
+is trusted by the project, including for local preview. Sign in again after
+deployment. Password sessions and preview sessions without a trusted signing
+key have standard company access.
+
+Microsoft-enabled Vercel production builds verify the publishable key, server
+access to the expiry view, and a signature against the project's public keys
+before building. These checks use the deployment environment. Keep the
+production signing key out of local development files.
+
+In **Companies → Edit details**, Microsoft administrators can tick **Internal
+company** or use `#internal-company`. This hides the company and linked records
+from standard users even if it is also a customer. The separate `#internal-it`
+tag just indicates that the company has IT staff.
+
+On the company record, choose **Products, services & contracts → Add item**.
+Choose a type, name and optional supplier, expiry date and notes. Administrators
+see expiring items on **Today** from Monday through the expiry date, UK time.
+Select a reminder to open that item. Edit the date when renewed, or clear it
+for an ongoing service. These items stay separate from revenue and email
+digests. Removing the company tag restores normal access to the company and
+stops reminders. The items stay private and return if the tag is restored.
+
+**No further contact** is the new display name for the existing `negative`
+relationship. The separate **Do not contact** setting still controls outreach.
 
 ## CRM customer, quote and pipeline enhancements
 

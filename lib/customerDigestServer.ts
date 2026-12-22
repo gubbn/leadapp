@@ -24,7 +24,7 @@ export async function loadDigestItems(client: DigestClient, today: string, caden
   const start = cadences.includes('weekly') ? digestWeek(today).start : today
   const [report, queue] = await Promise.all([
     client.rpc('customer_digest_items', { start_date: start, end_date: customerLookaheadEnd(today) }),
-    loadTodayQueue(client),
+    loadTodayQueue(client, 'shared-digest'),
   ])
   const items = report.data as CustomerDigestReport | null
   if (!report.error && !queue.error && Array.isArray(items?.warranties) && Array.isArray(items.visits)) {

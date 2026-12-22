@@ -80,7 +80,8 @@ export async function GET(request: NextRequest) {
     const principal = { ...identity, id, binding }
 
     // Confirm this project's Data API accepts our RLS token before setting a session.
-    const { token } = credentials ?? await databaseToken(principal.id, principal.expires)
+    const { token } = credentials ?? await databaseToken(principal.id, principal.expires,
+      principal.groups.includes(config.groups.administrators))
     const { error } = await createDatabaseClient(token).from('companies').select('id').limit(0)
     if (error) return failed('sso_database')
     const session = await createWorkspaceSession(config, principal)

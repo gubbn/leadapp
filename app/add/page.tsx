@@ -1,5 +1,7 @@
 'use client'
 
+import { outcomeLabel } from '@/lib/relationship'
+
 import { useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
@@ -570,7 +572,7 @@ function Select({
       >
         {options.map((option) => (
           <option key={option} value={option}>
-            {option || emptyLabel || 'None'}
+            {outcomeLabel(option) || emptyLabel || 'None'}
           </option>
         ))}
       </select>

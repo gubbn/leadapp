@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { hasInternalCompanyTag, warrantyCompanyFilter } from '@/lib/companyTags'
+import { canManageInternalCompanies, customerCompanyFilter, hasInternalCompanyTag, warrantyCompanyFilter } from '@/lib/companyTags'
 import { supabase } from '@/lib/supabaseClient'
 
 export type WarrantyCompany = {
@@ -29,10 +29,11 @@ export default function WarrantyCompanySelect({ company, disabled, onChange, adH
       const rows: CompanyOption[] = []
       const pageSize = 500
       try {
+        const allowed = await canManageInternalCompanies(supabase)
         for (let offset = 0; ; offset += pageSize) {
           const { data, error } = await supabase.from('companies')
             .select('id,company_name,location,tags')
-            .or(warrantyCompanyFilter)
+            .or(allowed ? warrantyCompanyFilter : customerCompanyFilter)
             .order('company_name').order('id')
             .range(offset, offset + pageSize - 1)
             .abortSignal(controller.signal)
@@ -41,7 +42,7 @@ export default function WarrantyCompanySelect({ company, disabled, onChange, adH
           rows.push(...data)
           if (data.length < pageSize) break
         }
-        setCompanies(rows)
+        setCompanies(allowed ? rows : rows.filter(row => !hasInternalCompanyTag(row.tags)))
       } catch {
         if (!controller.signal.aborted) setError('Companies could not be loaded. Reopen the form to try again.')
       } finally {

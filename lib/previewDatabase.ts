@@ -7,6 +7,7 @@ import { createClient, type Session, type User } from '@supabase/supabase-js'
 import { EncryptJWT, jwtDecrypt } from 'jose'
 import { localConnection, type AuthConfig } from './authConfig'
 import { uuid } from './authPolicy'
+import { databaseKeyPublished, databaseToken } from './compassDatabase'
 
 // A single account on the development machine. The grant is never sent to a browser.
 type Grant = {
@@ -140,11 +141,19 @@ async function localDatabaseToken(c: AuthConfig, oid: string, binding: string) {
 
 // Local SSO already has a user-scoped database session. Revalidate it with
 // Supabase Auth before accepting it, without depending on a project admin key.
-export async function localAccount(c: AuthConfig, oid: string, binding: string) {
+export async function localAccount(c: AuthConfig, oid: string, binding: string,
+  workspace?: { id: string; administrator: boolean; expires: number }) {
   const database = await localDatabaseToken(c, oid, binding)
   if (!database) return null
   const { data, error } = await client().auth.getUser(database.token)
   if (error || !eligible(c, data.user)) return null
+  // Only a verified Microsoft session can add the admin claim. A linked
+  // password session alone continues to have ordinary staff permissions.
+  if (workspace?.administrator && workspace.id === data.user.id && process.env.COMPASS_DATABASE_SIGNING_JWK &&
+    await databaseKeyPublished()) {
+    const signed = await databaseToken(data.user.id, Math.min(workspace.expires, database.expires), true)
+    return { user: data.user, database: signed }
+  }
   return { user: data.user, database }
 }
 

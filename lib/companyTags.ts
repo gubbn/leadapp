@@ -75,6 +75,17 @@ export function setInternalCompanyTag(value: unknown, enabled: boolean) {
   return setCompanyTag(value, internalCompanyTag, enabled)
 }
 
+// The same database permission controls the editor, direct reads and writes.
+export async function canManageInternalCompanies(client: SupabaseClient) {
+  const { data, error } = await client.rpc('can_manage_internal_companies')
+  return !error && data === true
+}
+
+export function confirmCompanyVisibilityChange(current: unknown, next: string) {
+  if (!hasInternalCompanyTag(current) || hasInternalCompanyTag(next)) return true
+  return window.confirm('Make this company and its linked records visible to standard users? Internal items will stay private and their reminders will stop.')
+}
+
 function setCompanyTag(value: unknown, tag: string, enabled: boolean) {
   const tags = readCompanyTags(value).filter((current) => current !== tag)
   return enabled ? [...tags, tag].sort() : tags

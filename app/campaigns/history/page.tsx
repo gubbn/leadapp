@@ -1,5 +1,7 @@
 'use client'
 
+import { cleanOutcome, noFurtherContact, outcomeLabel } from '@/lib/relationship'
+
 import { ChangeEvent, type FormEvent, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
@@ -388,7 +390,7 @@ export default function CampaignHistoryPage() {
         getString(exportRow, ['size_band']) || getString(company, ['size_band']),
         getCsvScalar(exportRow, ['days_since_last_contact']),
         getCsvScalar(exportRow, ['next_contact_opportunity']),
-        campaignRow.outcome || getString(exportRow, ['outcome']),
+        outcomeLabel(campaignRow.outcome || getString(exportRow, ['outcome'])),
       ]
     })
 
@@ -1278,7 +1280,7 @@ function mapEmailStatus(value: string) {
 }
 
 function mapOutcome(value: string) {
-  const cleaned = value.trim().toLowerCase().replaceAll('_', ' ')
+  const cleaned = cleanOutcome(value)
 
   if (cleaned === 'customer' || cleaned === 'won') return 'customer'
   if (
@@ -1432,6 +1434,7 @@ function getDownloadRelationshipDetails(
   if (['quoted', 'quote sent', 'negotiating'].includes(outcome)) {
     return { status: 'quoted', note: 'Quoted or active sales lead.' }
   }
+  if (cleanOutcome(outcome) === 'negative') return { status: noFurtherContact, note: 'Recorded outcome.' }
 
   return { status: 'prospect', note: 'No customer/quote outcome.' }
 }

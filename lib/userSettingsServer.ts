@@ -14,14 +14,14 @@ export async function getSettingsAccount() {
   const config = getAuthConfig()
   const direct = await readWorkspaceSession(config, (await cookies()).get(sessionCookie)?.value)
   if (direct?.local) {
-    const account = await localAccount(config, direct.local.oid, direct.local.binding)
+    const account = await localAccount(config, direct.local.oid, direct.local.binding, direct)
     if (!account || account.user.id !== direct.id) return null
     return { ...account, supabase: createDatabaseClient(account.database.token), direct }
   }
   if (direct) {
     const user = await mappedUser(direct.id)
     if (!user) return null
-    const database = await databaseToken(direct.id, direct.expires)
+    const database = await databaseToken(direct.id, direct.expires, direct.administrator)
     return { user, supabase: createDatabaseClient(database.token), direct, database }
   }
   const supabase = await createSupabaseServerClient()

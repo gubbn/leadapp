@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
+import { cleanOutcome, noFurtherContact, outcomeLabel } from '@/lib/relationship'
 import ApprovedQuoteBadge from '@/app/components/ApprovedQuoteBadge'
 import Revenue from '@/app/customers/Revenue'
 import CompanyLookupLinks from '@/app/components/CompanyLookupLinks'
@@ -12,11 +13,14 @@ import ContactEmailField from '@/app/components/ContactEmailField'
 import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
 import CompanyNotes from './CompanyNotes'
 import CompanyWarranties from './CompanyWarranties'
+import InternalItems from './InternalItems'
 import { formatCurrency, stageFor } from '@/lib/crm'
 import { onboardingComplete } from '@/lib/onboarding'
 import { isValidEmail } from '@/lib/marketingImportHelpers'
 import {
+  canManageInternalCompanies,
   companyTagsToInput,
+  confirmCompanyVisibilityChange,
   hasCustomerCompanyTag,
   hasInternalCompanyTag,
   hasInternalItTeamTag,
@@ -70,6 +74,7 @@ export default function CompanyDetailPage() {
     : String(params.id || '')
 
   const [company, setCompany] = useState<CompanyRow | null>(null)
+  const [internalAccess, setInternalAccess] = useState(false)
   const [warrantyRevision, setWarrantyRevision] = useState(0)
   const [contacts, setContacts] = useState<ContactRow[]>([])
   const [campaignHistory, setCampaignHistory] = useState<CampaignHistoryRow[]>(
@@ -100,9 +105,10 @@ export default function CompanyDetailPage() {
     if (hasCustomerCompanyTag(company?.tags)) return 'customer'
     const manualStatus = company ? getManualRelationshipStatus(company) : null
     if (manualStatus) return manualStatus
+    if (company && cleanOutcome(getString(company, ['outcome'])) === 'negative') return 'negative'
     return getRelationshipStatus(contacts, campaignHistory)
   }, [company, contacts, campaignHistory])
-  const isInternalCompany = hasInternalCompanyTag(company?.tags)
+  const isInternalCompany = internalAccess && hasInternalCompanyTag(company?.tags)
   const customer = relationshipStatus === 'customer'
   const hasWin = quotes.some(quote => quote.status === 'won')
 
@@ -165,14 +171,14 @@ export default function CompanyDetailPage() {
     const warnings: string[] = []
 
 
-    const { data: companyData, error: companyError } = await supabase
-      .from('companies')
-      .select('*')
-      .eq('id', companyId)
-      .single()
-
-    if (companyError) {
-      setErrorMessage(companyError.message)
+    const [allowed, { data: companyData, error: companyError }] = await Promise.all([
+      canManageInternalCompanies(supabase),
+      supabase.from('companies').select('*').eq('id', companyId).maybeSingle(),
+    ])
+    setInternalAccess(allowed)
+    if (companyError || !companyData || (!allowed && hasInternalCompanyTag(companyData.tags))) {
+      setCompany(null)
+      if (companyError) setErrorMessage('Company details could not be loaded.')
       setLoading(false)
       return
     }
@@ -393,6 +399,7 @@ export default function CompanyDetailPage() {
               />
             </div>
 
+            {company.id === companyId && isInternalCompany && <InternalItems key={company.id} companyId={company.id} />}
             {company.id === companyId && (customer || hasWin || window.location.hash === '#revenue') &&
               <Revenue key={company.id + relationshipStatus} companyId={company.id} />}
 
@@ -627,6 +634,7 @@ export default function CompanyDetailPage() {
             {editingDetails ? (
               <CompanyDetailsEditor
                 company={company}
+                internalAccess={internalAccess}
                 onClose={() => setEditingDetails(false)}
                 onSaved={(updatedCompany, activity) => {
                   setCompany(updatedCompany)
@@ -783,7 +791,7 @@ export default function CompanyDetailPage() {
                           </td>
 
                           <td className="px-4 py-3">
-                            {getContactOutcome(contact) || '-'}
+                            {outcomeLabel(getContactOutcome(contact)) || '-'}
                           </td>
 
                           <td className="px-4 py-3">
@@ -1110,16 +1118,12 @@ function getRelationshipStatus(
   return 'prospect'
 }
 
-function cleanOutcome(value: string) {
-  return value.trim().toLowerCase().replaceAll('_', ' ')
-}
-
 function relationshipLabel(status: RelationshipStatus) {
   if (status === 'prospect') return 'Prospect'
   if (status === 'customer') return 'Customer / won'
   if (status === 'quoted') return 'Quoted / negotiating'
   if (status === 'bounced') return 'Bounced'
-  if (status === 'negative') return 'Negative'
+  if (status === 'negative') return noFurtherContact
   if (status === 'no-answer') return 'No answer'
   return 'Other'
 }
@@ -1233,7 +1237,7 @@ function StatusPill({ value }: { value: string }) {
     <span
       className={`inline-flex rounded-full px-2 py-1 text-xs font-bold ${classes}`}
     >
-      {value.replaceAll('_', ' ')}
+      {outcomeLabel(value).replaceAll('_', ' ')}
     </span>
   )
 }
@@ -1268,10 +1272,12 @@ function SummaryCard({
 
 function CompanyDetailsEditor({
   company,
+  internalAccess,
   onClose,
   onSaved,
 }: {
   company: CompanyRow
+  internalAccess: boolean
   onClose: () => void
   onSaved: (company: CompanyRow, activity: DbRow | null) => void
 }) {
@@ -1298,6 +1304,11 @@ function CompanyDetailsEditor({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!internalAccess && hasInternalCompanyTag(draft.tags)) {
+      setError('One of these tags is restricted. Remove it before saving.')
+      return
+    }
+    if (!confirmCompanyVisibilityChange(company.tags, draft.tags)) return
     setSaving(true)
     setError('')
 
@@ -1393,7 +1404,7 @@ function CompanyDetailsEditor({
               <option value="quoted">Quoted / negotiating</option>
               <option value="customer">Customer / won</option>
               <option value="bounced">Bounced</option>
-              <option value="negative">Negative</option>
+              <option value="negative">{noFurtherContact}</option>
               <option value="no-answer">No answer</option>
               <option value="other">Other</option>
             </select>
@@ -1412,9 +1423,9 @@ function CompanyDetailsEditor({
           </label>}
           <EditorCheckbox checked={draft.dnc} onChange={(value) => update('dnc', value)} title="Do not contact" description="Exclude this company from outreach." />
           <EditorCheckbox checked={draft.internalItTeam} onChange={(value) => update('internalItTeam', value)} title="Internal IT team" description="This company has its own internal IT staff." />
-          <EditorCheckbox checked={hasInternalCompanyTag(draft.tags)}
+          {internalAccess && <EditorCheckbox checked={hasInternalCompanyTag(draft.tags)}
             onChange={(enabled) => update('tags', companyTagsToInput(setInternalCompanyTag(draft.tags, enabled)))}
-            title="Internal company" description="Include this company in the warranty company list." />
+            title="Internal company" description="Only admins can see this company and manage its products, services and contracts." />}
           <EditorCheckbox checked={logActivity} onChange={setLogActivity} title="Add to recent activity" description="Record a summary of the fields changed." highlighted />
         </div>
 
@@ -2167,9 +2178,9 @@ function companyChangeSummary(
     ['Location', getCompanyLocation(company), draft.location.trim()],
     ['Size band', getCompanySizeBand(company), draft.sizeBand.trim()],
     ['Domain', getCompanyDomain(company), draft.domain.trim()],
-    ['Tags', companyTagsToInput(company.tags), companyTagsToInput(effectiveTags)],
+    ['Tags', companyTagsToInput(setInternalCompanyTag(company.tags, false)), companyTagsToInput(setInternalCompanyTag(effectiveTags, false))],
     ['Internal IT team', hasInternalItTeamTag(company.tags), draft.internalItTeam],
-    ['Relationship', getManualRelationshipStatus(company) ?? 'prospect', draft.relationshipStatus],
+    ['Relationship', relationshipLabel(getManualRelationshipStatus(company) ?? 'prospect'), draft.relationshipStatus && relationshipLabel(draft.relationshipStatus)],
     ['Last contact', toDateInput(getCompanyLastContactDate(company)), draft.lastContactDate],
     ['Contract end', String(company.customer_contract_end ?? ''), draft.relationshipStatus === 'customer' ? draft.contractEnd : String(company.customer_contract_end ?? '')],
     ['DNC', getCompanyDnc(company), draft.dnc],

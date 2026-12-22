@@ -50,12 +50,12 @@ export async function databaseKeyPublished() {
 
 // Use a Supabase-imported signing key. The browser receives only a short-lived
 // authenticated token, never the private key or a service-role credential.
-export async function databaseToken(id: string, sessionExpiry: number) {
+export async function databaseToken(id: string, sessionExpiry: number, administrator: boolean) {
   const now = Math.floor(Date.now() / 1000)
   if (!uuid(id) || !(sessionExpiry > now)) throw Error('Invalid database identity')
   const { key, kid } = await signingKey()
   const expires = Math.min(sessionExpiry, now + 300)
-  const token = await new SignJWT({ role: 'authenticated', compass_access: 'entra' })
+  const token = await new SignJWT({ role: 'authenticated', compass_access: 'entra', compass_admin: administrator === true })
     .setProtectedHeader({ alg: 'ES256', typ: 'JWT', kid })
     .setSubject(id).setAudience('authenticated').setIssuer('compass')
     .setIssuedAt(now).setExpirationTime(expires).sign(key)

@@ -6,6 +6,7 @@
     "dev": "next dev",
     "dev:webpack": "next dev --webpack",
     "clean": "node -e \"require('fs').rmSync('.next',{recursive:true,force:true})\"",
+    "prebuild": "node scripts/check-production-database.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

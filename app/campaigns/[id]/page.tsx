@@ -1,5 +1,7 @@
 'use client'
 
+import { cleanOutcome, noFurtherContact } from '@/lib/relationship'
+
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -1494,13 +1496,10 @@ function countOutcome(rows: CampaignCompanyView[], outcome: string) {
 }
 
 function outcomeLabel(value: string) {
+  if (cleanOutcome(value) === 'negative') return noFurtherContact
   if (value === 'none') return 'No outcome'
   if (value === 'not_now') return 'Not now'
   return value.replaceAll('_', ' ')
-}
-
-function cleanOutcome(value: string) {
-  return value.trim().toLowerCase().replaceAll('_', ' ')
 }
 
 function cleanText(value: string) {
@@ -1587,7 +1586,7 @@ function StatusPill({ value }: { value: string }) {
     <span
       className={`inline-flex rounded-full px-2 py-1 text-xs font-bold ${classes}`}
     >
-      {value.replaceAll('_', ' ')}
+      {cleaned === 'negative' ? noFurtherContact : value.replaceAll('_', ' ')}
     </span>
   )
 }

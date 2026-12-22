@@ -4,11 +4,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
+import { cleanOutcome, noFurtherContact } from '@/lib/relationship'
 import {
+  canManageInternalCompanies,
   companyTagsToInput,
+  confirmCompanyVisibilityChange,
   hasCustomerCompanyTag,
+  hasInternalCompanyTag,
   parseCompanyTags,
   readCompanyTags,
+  setInternalCompanyTag,
 } from '@/lib/companyTags'
 
 type DbRow = Record<string, unknown>
@@ -68,6 +73,7 @@ type DncFilter = 'all' | 'dnc' | 'not-dnc'
 
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState<CompanyView[]>([])
+  const [internalAccess, setInternalAccess] = useState(false)
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -167,7 +173,7 @@ export default function CompaniesPage() {
           getCompanyLocation(company.raw),
           getCompanyDomain(company.raw),
           ...readCompanyTags(company.raw.tags),
-          getManualRelationshipLabel(company.raw),
+          relationshipLabel(relationshipStatus),
           contactSearchText,
           campaignSearchText,
         ]
@@ -234,9 +240,11 @@ export default function CompaniesPage() {
 
     const warnings: string[] = []
 
-    const { data: companyData, error: companyError } = await supabase
-      .from('companies')
-      .select('*')
+    const [allowed, { data: companyData, error: companyError }] = await Promise.all([
+      canManageInternalCompanies(supabase),
+      supabase.from('companies').select('*'),
+    ])
+    setInternalAccess(allowed)
 
     if (companyError) {
       setErrorMessage(companyError.message)
@@ -246,6 +254,7 @@ export default function CompaniesPage() {
 
     const companyRows = ((companyData ?? []) as DbRow[])
       .filter(isRowWithId)
+      .filter(row => allowed || !hasInternalCompanyTag(row.tags))
       .map((row) => row as CompanyRow)
 
     let contactRows: ContactRow[] = []
@@ -398,7 +407,12 @@ export default function CompaniesPage() {
 
   async function saveCompany(company: CompanyView) {
     if (!editDraft) return
+    if (!internalAccess && hasInternalCompanyTag(editDraft.tags)) {
+      setErrorMessage('One of these tags is restricted. Remove it before saving.')
+      return
+    }
 
+    if (!confirmCompanyVisibilityChange(company.raw.tags, editDraft.tags)) return
     const changeSummary = describeCompanyChanges(company, editDraft)
     setSavingId(company.id)
     setMessage('')
@@ -628,7 +642,7 @@ export default function CompaniesPage() {
                 <option value="customers">Customers / won</option>
                 <option value="quoted">Quoted / negotiating</option>
                 <option value="bounced">Bounced</option>
-                <option value="negative">Negative</option>
+                <option value="negative">{noFurtherContact}</option>
                 <option value="no-answer">No answer</option>
                 <option value="other">Other</option>
               </select>
@@ -704,7 +718,7 @@ export default function CompaniesPage() {
             />
 
             <CountPill
-              label="Negative"
+              label={noFurtherContact}
               value={relationshipCounts.negative}
               tone="bad"
             />
@@ -728,7 +742,7 @@ export default function CompaniesPage() {
             </p>
           ) : null}
 
-          {errorMessage ? (
+          {errorMessage && !editingCompany ? (
             <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">
               {errorMessage}
             </p>
@@ -789,7 +803,7 @@ export default function CompaniesPage() {
                     <option value="quoted">Quoted / negotiating</option>
                     <option value="customer">Customer / won</option>
                     <option value="bounced">Bounced</option>
-                    <option value="negative">Negative</option>
+                    <option value="negative">{noFurtherContact}</option>
                     <option value="no-answer">No answer</option>
                     <option value="other">Other</option>
                   </select>
@@ -811,6 +825,11 @@ export default function CompaniesPage() {
                     <EditorInput value={editDraft.tags} onChange={(value) => updateDraft('tags', value)} placeholder="#customer #screenpop" />
                   </EditField>
                   <p className="mt-1.5 text-xs text-stone-500">Separate tags with spaces or commas. Tags are saved in lowercase with a #.</p>
+                  {internalAccess && <label className="mt-3 flex items-center gap-2 text-sm font-bold">
+                    <input type="checkbox" checked={hasInternalCompanyTag(editDraft.tags)}
+                      onChange={event => updateDraft('tags', companyTagsToInput(setInternalCompanyTag(editDraft.tags, event.target.checked)))} />
+                    Internal company (admins only)
+                  </label>}
                 </div>
                 <EditField label="Last contact">
                   <input
@@ -850,6 +869,7 @@ export default function CompaniesPage() {
                 </label>
               </div>
 
+              {errorMessage && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{errorMessage}</p>}
               <div className="mt-8 flex flex-col-reverse gap-3 border-t border-stone-100 pt-5 sm:flex-row sm:justify-end">
                 <button
                   type="button"
@@ -978,7 +998,7 @@ export default function CompaniesPage() {
                               </option>
                               <option value="customer">Customer / won</option>
                               <option value="bounced">Bounced</option>
-                              <option value="negative">Negative</option>
+                              <option value="negative">{noFurtherContact}</option>
                               <option value="no-answer">No answer</option>
                               <option value="other">Other</option>
                             </select>
@@ -1280,11 +1300,6 @@ function getManualRelationshipStatus(company: DbRow): RelationshipStatus | null 
   return null
 }
 
-function getManualRelationshipLabel(company: DbRow) {
-  const status = getManualRelationshipStatus(company)
-  return status ? relationshipLabel(status) : ''
-}
-
 function getRelationshipStatus(company: CompanyView): RelationshipStatus {
   if (hasCustomerCompanyTag(company.raw.tags)) {
     return 'customer'
@@ -1295,6 +1310,7 @@ function getRelationshipStatus(company: CompanyView): RelationshipStatus {
   if (manualStatus) {
     return manualStatus
   }
+  if (cleanOutcome(getString(company.raw, ['outcome'])) === 'negative') return 'negative'
 
   const contactOutcomes = company.contacts.map((contact) =>
     cleanOutcome(getContactOutcome(contact)),
@@ -1369,7 +1385,7 @@ function getRelationshipSummary(company: CompanyView) {
   if (status === 'customer') return 'Customer / won'
   if (status === 'quoted') return 'Quoted / negotiating'
   if (status === 'bounced') return 'Email bounced'
-  if (status === 'negative') return 'Negative response'
+  if (status === 'negative') return 'Recorded outcome'
   if (status === 'no-answer') return 'No answer'
   if (status === 'other') return 'Other activity'
 
@@ -1387,7 +1403,7 @@ function relationshipLabel(status: RelationshipStatus) {
   if (status === 'customer') return 'Customer / won'
   if (status === 'quoted') return 'Quoted / negotiating'
   if (status === 'bounced') return 'Bounced'
-  if (status === 'negative') return 'Negative'
+  if (status === 'negative') return noFurtherContact
   if (status === 'no-answer') return 'No answer'
   return 'Other'
 }
@@ -1408,10 +1424,6 @@ function getLatestCampaign(company: CompanyView) {
 
     return bDate.localeCompare(aDate)
   })[0]
-}
-
-function cleanOutcome(value: string) {
-  return value.trim().toLowerCase().replaceAll('_', ' ')
 }
 
 function cleanText(value: string) {
@@ -1708,12 +1720,12 @@ function describeCompanyChanges(
 ) {
   const fields: Array<[string, string | boolean, string | boolean]> = [
     ['Name', getCompanyName(company.raw), draft.companyName.trim()],
-    ['Relationship', getRelationshipStatus(company), draft.relationshipStatus],
+    ['Relationship', relationshipLabel(getRelationshipStatus(company)), relationshipLabel(draft.relationshipStatus)],
     ['Industry', getCompanyIndustry(company.raw), draft.industry.trim()],
     ['Location', getCompanyLocation(company.raw), draft.location.trim()],
     ['Size band', getCompanySizeBand(company.raw), draft.sizeBand.trim()],
     ['Domain', getCompanyDomain(company.raw), draft.domain.trim()],
-    ['Tags', companyTagsToInput(company.raw.tags), companyTagsToInput(parseCompanyTags(draft.tags))],
+    ['Tags', companyTagsToInput(setInternalCompanyTag(company.raw.tags, false)), companyTagsToInput(setInternalCompanyTag(draft.tags, false))],
     [
       'Last contact',
       toDateInputValue(getCompanyLastContactDate(company.raw)),

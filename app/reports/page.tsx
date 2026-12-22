@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import { isRoleAddress, isValidEmail } from '@/lib/marketingImportHelpers'
 import AppHeader from '@/app/components/AppHeader'
+import { cleanOutcome, noFurtherContact, outcomeLabel } from '@/lib/relationship'
 
 type CompanyRow = {
   id: string
@@ -15,6 +16,7 @@ type CompanyRow = {
   county: string | null
   size_band: string | null
   dnc: boolean | null
+  relationship_status: string | null
   outcome: string | null
   last_contact_date: string | null
   created_at: string | null
@@ -109,7 +111,7 @@ export default function ReportsPage() {
   const relationshipCounts = useMemo(() => {
     return companies.reduce(
       (counts, company) => {
-        const status = getRelationshipStatus(company.outcome)
+        const status = getRelationshipStatus(company.relationship_status || company.outcome)
         counts[status] += 1
         return counts
       },
@@ -151,7 +153,7 @@ export default function ReportsPage() {
       const isCustomer = outcome === 'customer' || outcome === 'won'
       const isQuoted = outcome === 'quote sent' || outcome === 'negotiating'
       const isBounced = outcome === 'bounced'
-      const isNegative = outcome === 'negative'
+      const isNegative = cleanOutcome(outcome) === 'negative'
 
       return !isCustomer && !isQuoted && !isBounced && !isNegative
     })
@@ -237,7 +239,7 @@ export default function ReportsPage() {
       { label: 'Customers / Won', value: relationshipCounts.customer },
       { label: 'Quoted / Negotiating', value: relationshipCounts.quoted },
       { label: 'Bounced', value: relationshipCounts.bounced },
-      { label: 'Negative', value: relationshipCounts.negative },
+      { label: noFurtherContact, value: relationshipCounts.negative },
       { label: 'No answer', value: relationshipCounts['no-answer'] },
       { label: 'Other', value: relationshipCounts.other },
     ]
@@ -275,6 +277,7 @@ export default function ReportsPage() {
           county,
           size_band,
           dnc,
+          relationship_status,
           outcome,
           last_contact_date,
           created_at
@@ -586,7 +589,7 @@ export default function ReportsPage() {
             <div className="mt-6 grid gap-6 lg:grid-cols-2">
               <ReportPanel
                 title="Relationship breakdown"
-                subtitle="Based on company outcome."
+                subtitle="Based on the saved relationship or company outcome."
               >
                 <BarList rows={outcomeRows} />
               </ReportPanel>
@@ -688,7 +691,7 @@ export default function ReportsPage() {
                   rows={newestCompanies.map((company) => [
                     company.company_name || '-',
                     company.industry || '-',
-                    company.outcome || 'No outcome',
+                    outcomeLabel(company.outcome || 'No outcome'),
                     company.created_at
                       ? new Date(company.created_at).toLocaleDateString('en-GB')
                       : '-',
@@ -747,11 +750,11 @@ function WeekMetric({ label, value }: { label: string; value: number }) {
 }
 
 function getRelationshipStatus(outcome: string | null): RelationshipStatus {
-  const cleaned = outcome?.trim().toLowerCase() || ''
+  const cleaned = cleanOutcome(outcome ?? '')
 
   if (cleaned === 'customer' || cleaned === 'won') return 'customer'
 
-  if (cleaned === 'quote sent' || cleaned === 'negotiating') return 'quoted'
+  if (cleaned === 'quoted' || cleaned === 'quote sent' || cleaned === 'negotiating') return 'quoted'
 
   if (cleaned === 'bounced') return 'bounced'
 
@@ -759,7 +762,7 @@ function getRelationshipStatus(outcome: string | null): RelationshipStatus {
 
   if (cleaned === 'no answer') return 'no-answer'
 
-  if (!cleaned || cleaned === 'null') return 'prospect'
+  if (!cleaned || cleaned === 'null' || cleaned === 'prospect') return 'prospect'
 
   return 'other'
 }

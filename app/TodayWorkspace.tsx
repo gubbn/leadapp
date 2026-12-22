@@ -413,6 +413,23 @@ function WeeklyWarrantySection({ warranties, count, loadError, products }: {
       {count > warranties.length ? (
         <p className="border-t border-stone-100 px-5 py-3 text-xs font-semibold text-stone-600">Showing {warranties.length} of {count} warranties</p>
       ) : null}
+      {products && (products.internal === null || products.internal.length > 0) && (
+        <div className="border-t border-stone-100 px-5 py-4">
+          <h3 className="text-xs font-black uppercase tracking-wide text-stone-500">Internal companies · Admin</h3>
+          {products.internal === null ? <p className="mt-3 text-sm text-red-700">Could not load internal expiry dates.</p> :
+            <ul className="mt-1 max-h-72 divide-y divide-stone-100 overflow-auto">
+              {products.internal.map(item => <li key={item.id}>
+                <Link href={'/companies/' + item.company_id + '#internal-' + item.id}
+                  className="flex items-start justify-between gap-3 py-3 hover:text-red-700">
+                  <span className="min-w-0 wrap-anywhere text-sm font-black">{item.companies.company_name}
+                    <span className="mt-1 block text-xs font-normal text-stone-600">{item.kind} · {item.name}</span>
+                  </span>
+                  <time className="shrink-0 text-xs font-bold text-stone-700" dateTime={item.expiry_date}>{formatShortDate(item.expiry_date)}</time>
+                </Link>
+              </li>)}
+            </ul>}
+        </div>
+      )}
       {products && <div className="border-t border-stone-100 px-5 py-4">
         <h3 className="text-xs font-black uppercase tracking-wide text-stone-500">Products &amp; subscriptions · Admin</h3>
         {products.rows === null ? <p className="mt-3 text-sm text-red-700">Could not load product end dates.</p>

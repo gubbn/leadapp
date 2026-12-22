@@ -20,11 +20,11 @@ function load(path, imports = {}) {
   modules['@/' + path] = modules['./' + path.split('/').pop()] = exports
   return exports
 }
-for (const name of ['authPolicy','crm','quoteActions','quoteBuilder','maintenanceVisits','todayActions','warrantyImportHelpers']) {
+for (const name of ['authPolicy','companyTags','crm','quoteActions','quoteBuilder','maintenanceVisits','todayActions','warrantyImportHelpers']) {
   load('lib/' + name)
 }
 const { revenueFields, effectiveEndDate, billed, quoteProductFields } = load('lib/customerRevenue')
-const { weeklyProductExpiries } = load('lib/productExpiries')
+const { weeklyProductExpiries, weeklyInternalExpiries } = load('lib/productExpiries')
 const { buildCustomerDigest } = load('lib/customerDigest')
 const id = n => '00000000-0000-4000-8000-00000000000' + n
 const [company, staff, user, oid, group, tenant] = [1,2,3,4,5,6].map(id)
@@ -65,7 +65,17 @@ test('Today requires an administrator, limits results to visible companies and r
     assert.equal(url.searchParams.get('select'), 'id,company_id,customer_name,product_name,expiry_date')
     return Response.json([sample, { ...sample, company_id: user }])
   })
-  const account = { direct: null, supabase: client(async () => Response.json([{ id: company }])) }
+  const internal = { id: id(8), company_id: user, name: 'Support', kind: 'Contract', expiry_date: today,
+    companies: { company_name: 'Head office' } }
+  let internalCalls = 0
+  const account = { direct: null, supabase: client(async input => {
+    const url = new URL(input)
+    if (!url.pathname.endsWith('internal_company_items')) return Response.json([{ id: company }])
+    internalCalls++
+    assert.deepEqual(url.searchParams.getAll('expiry_date'),['gte.' + today, 'lte.2026-12-27'])
+    assert.equal(url.searchParams.get('select'), 'id,company_id,kind,name,expiry_date,companies!inner(company_name)')
+    return Response.json([internal])
+  }) }
   const { todayProductExpiries } = load('app/customers/expiryActions', {
     '@/lib/supabaseAdmin': { createSupabaseAdminClient: () => admin },
     '@/lib/userSettingsServer': { getSettingsAccount: async () => account },
@@ -75,9 +85,49 @@ test('Today requires an administrator, limits results to visible companies and r
   account.direct = { administrator: false }
   assert.equal(await todayProductExpiries(), null)
   assert.equal(calls,0)
+  assert.equal(internalCalls,0)
   account.direct.administrator = true
-  assert.deepEqual(await todayProductExpiries(), { rows: [sample] })
+  assert.deepEqual(await todayProductExpiries(), { rows: [sample], internal: [internal] })
+  assert.equal(internalCalls,1)
   assert.equal((await weeklyProductExpiries(admin,today)).length,2)
+})
+
+test('on Sunday only same-day internal expiries are requested, including subsequent pages', async () => {
+  const sunday = '2026-12-27'
+  const client = createClient('https://fixture.invalid', 'test', { global: { fetch: async input => {
+    const url = new URL(input)
+    assert.deepEqual(url.searchParams.getAll('expiry_date'), ['gte.' + sunday, 'lte.' + sunday])
+    assert.equal(url.searchParams.get('order'), 'expiry_date.asc,id.asc')
+    return Response.json(Array(url.searchParams.get('offset') === '0' ? 100 : 1).fill({ expiry_date: sunday }))
+  } } })
+  assert.equal((await weeklyInternalExpiries(client, sunday)).length, 101)
+})
+
+test('shared digest excludes internal companies and indirect task links before building actions', async () => {
+  const hidden = { id: user, company_name: 'Private', tags: ['#Internal-Company'] }
+  const visible = { id: company, company_name: 'Public', tags: ['#internal-it'] }
+  const linked = { id: id(7), companies: hidden }
+  const rows = {
+    companies: [hidden, visible], contacts: [linked], quotes: [linked], deals: [linked],
+    crm_tasks: [linked, { deals: linked }, { contacts: linked }, { title: 'Unassigned' }],
+  }
+  const client = createClient('https://fixture.invalid', 'test', { global: { fetch: async input => {
+    const url = new URL(input)
+    assert.match(url.searchParams.get('select'), /tags/)
+    return Response.json(rows[url.pathname.split('/').pop()])
+  } } })
+  const result = await modules['./todayActions'].loadTodayQueue(client, 'shared-digest')
+  assert.deepEqual(result, { companies: [visible], contacts: [], quotes: [], deals: [],
+    tasks: [{ title: 'Unassigned' }], error: null })
+})
+
+test('No further contact retains legacy filters and accepts imported labels', () => {
+  const { cleanOutcome, outcomeLabel } = load('lib/relationship')
+  for (const value of ['Negative', 'negative', 'No further contact', 'no_further_contact']) {
+    assert.equal(cleanOutcome(value), 'negative')
+    assert.equal(outcomeLabel(value), 'No further contact')
+  }
+  assert.equal(outcomeLabel('No answer'), 'No answer')
 })
 
 test('only the weekly admin digest has product reminders, escaped labels and dates from today through Sunday', () => {
