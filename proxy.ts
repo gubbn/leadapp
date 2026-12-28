@@ -17,6 +17,7 @@ export async function proxy(request: NextRequest) {
       /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(request.headers.get('host') ?? '')) ||
     pathname.startsWith('/auth/') ||
     pathname === '/api/networking/extract' ||
+    pathname === '/api/hq/v1/quotes' || // Authenticated in the handler with a dedicated Entra app role.
     pathname === '/api/quote-nurture/run' ||
     pathname === '/api/customer-digest/0800' ||
     pathname === '/api/customer-digest/0900' ||
