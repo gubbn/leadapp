@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AdminUpdateFooter from "./components/AdminUpdateFooter";
 import WorkspaceTheme from "./components/WorkspaceTheme";
 import "./globals.css";
 
@@ -31,7 +32,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
-      <body className="flex min-h-full flex-col"><WorkspaceTheme>{children}</WorkspaceTheme></body>
+      <body className="flex min-h-full flex-col">
+        <WorkspaceTheme>
+          {children}
+          <AdminUpdateFooter />
+        </WorkspaceTheme>
+      </body>
     </html>
   );
 }
