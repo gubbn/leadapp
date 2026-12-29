@@ -721,16 +721,15 @@ export default function CampaignHistoryPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Campaign history
+              Email campaigns
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Review campaign performance.
+              Campaign history
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              Open saved campaigns, review selected companies, and track
-              bounces, out-of-office replies, quotes and customers.
+              Open a saved campaign to review bounces, out-of-office replies, quotes and new customers.
             </p>
           </div>
 

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Trash2 } from 'lucide-react'
 import AppHeader from '@/app/components/AppHeader'
 import { formatCurrency, formatShortDate } from '@/lib/crm'
-import { addBusinessDays, appendLossReason, isMissingQuoteActionColumns, isOpenQuote, profitTotals, QUOTE_ACTION_COLUMNS, QUOTE_ACTION_SETUP, quoteToday, type QuoteActionDates } from '@/lib/quoteActions'
+import { addBusinessDays, appendLossReason, firstBillValue, isMissingQuoteActionColumns, isOpenQuote, profitTotals, QUOTE_ACTION_COLUMNS, QUOTE_ACTION_SETUP, quoteToday, type QuoteActionDates } from '@/lib/quoteActions'
 import { supabase } from '@/lib/supabaseClient'
 import { saveQuoteFollowUp } from './saveQuoteFollowUp'
 import { confirmQuoteDeletion, deleteQuote, loadProfits, recordQuote } from './quoteRegister'
@@ -175,7 +175,7 @@ export default function QuotesPage() {
   return <main className="min-h-screen bg-stone-100 text-stone-900"><AppHeader />
     {losing && <LossReasonDialog number={losing.quote_number} cancel={() => setLosing(null)} confirm={markLost} />}
     {wonId && <WonQuoteDialog quoteId={wonId} close={() => setWonId(null)} />}
-    <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50"><div className="mx-auto max-w-7xl px-4 py-9"><div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Quote tracker</p><h1 className="mt-4 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Every quote has a next chase.</h1><p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Track commercial value, the customer contact and the five-working-day follow-up.</p></div><div className="flex flex-wrap items-center gap-3"><Link href="/quotes/builder" className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-red-700">Build a quote</Link><button onClick={() => setShowForm(true)} className="rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-bold">Record existing quote</button></div></div></div></section>
+    <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50"><div className="mx-auto max-w-7xl px-4 py-9"><div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Revenue</p><h1 className="mt-4 text-balance text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Quotes and follow-ups</h1><p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Check quote values, record customer responses and see which follow-ups are due.</p></div><div className="flex flex-wrap items-center gap-3"><Link href="/quotes/builder" className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-red-700">Build a quote</Link><button onClick={() => setShowForm(true)} className="rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-bold">Record existing quote</button></div></div></div></section>
     <section className="mx-auto max-w-7xl px-4 py-8">
       {error ? <p className="mb-6 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p> : null}
       {showForm ? <QuoteForm companies={companies} contacts={contacts} deals={deals} canManageProfit={!!profits.amounts} onClose={() => setShowForm(false)} onSaved={load} /> : null}
@@ -190,7 +190,7 @@ export default function QuotesPage() {
       </section>
       {profits.notice && <p className="mt-3 text-sm text-amber-800">{profits.notice}</p>}
       {profit && <p className="mt-3 text-sm text-stone-600">
-        Profit is visible to admins only. Forecasts include issued and chased quotes. Won profit includes all wins.
+        Only admins can see profit and margins. Margins use the first bill excluding VAT. Forecasts include issued and chased quotes. Won profit includes all wins.
         {profit.missing > 0 && ` ${profit.missing} ${profit.missing === 1 ? 'quote has' : 'quotes have'} no profit recorded.`}
       </p>}
       {wonValues?.notice ? <p className="mt-3 text-sm text-stone-600">{wonValues.notice}</p> : null}
@@ -201,14 +201,14 @@ export default function QuotesPage() {
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 p-5">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-red-600">Quote register</p>
-            <h2 className="mt-1 text-xl font-black text-stone-950">Quotes and chases</h2>
+            <h2 className="mt-1 text-xl font-black text-stone-950">{showClosedQuotes ? 'All quotes' : 'Open quotes'}</h2>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-sm font-semibold text-stone-700">
               <input type="checkbox" checked={showClosedQuotes} onChange={(event) => setShowClosedQuotes(event.target.checked)} className="h-4 w-4 accent-red-600" />
               Show closed quotes
             </label>
-            <Link href="/#tasks" className="text-xs font-black text-red-600">View Do next →</Link>
+            <Link href="/#tasks" className="text-xs font-black text-red-600">View tasks and follow-ups →</Link>
           </div>
         </div>
         {quotes.some((quote) => quote.follow_up_sent_on === undefined) ? (
@@ -221,7 +221,7 @@ export default function QuotesPage() {
             <table className="min-w-full text-left">
               <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500">
                 <tr>
-                  {['Customer', 'Quote no.', 'One-off', 'Subscription', ...(profit ? ['Profit'] : []), 'Next chase', 'Follow up sent', 'Status', 'Delete'].map((label) => (
+                  {['Customer', 'Quote no.', 'One-off', 'Subscription', ...(profit ? ['Profit / margin'] : []), 'Next chase', 'Follow up sent', 'Status', 'Delete'].map((label) => (
                     <th key={label} className="whitespace-nowrap px-3 py-3 first:pl-5">{label}</th>
                   ))}
                 </tr>
@@ -239,8 +239,8 @@ export default function QuotesPage() {
                       <td className="px-3 py-4 font-mono text-sm font-bold">
                         <Link href={'/quotes/' + quote.id} className="text-red-600 hover:underline">{quote.quote_number}</Link>
                       </td>
-                      <td className="px-3 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.one_off_value)}</td>
-                      <td className="px-3 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.subscription_value)}</td>
+                      <td className="px-3 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.one_off_value, 2)}</td>
+                      <td className="px-3 py-4 text-sm font-bold text-stone-800">{formatCurrency(quote.subscription_value, 2)}</td>
                       {profits.amounts && <td className="px-3 py-4 text-sm">
                         <ProfitEditor quote={quote} amount={profits.amounts[quote.id]} disabled={disabled}
                           saved={amount => setProfits(current => ({ amounts: { ...current.amounts, [quote.id]: amount } }))} />
@@ -299,6 +299,10 @@ function QuoteForm({ companies, contacts, deals, canManageProfit, onClose, onSav
   const today = quoteToday()
   const [companyId, setCompanyId] = useState('')
   const [reference, setReference] = useState('')
+  const [oneOff, setOneOff] = useState('')
+  const [subscription, setSubscription] = useState('')
+  const [profit, setProfit] = useState('')
+  const values = { one_off_value: Number(oneOff), subscription_value: Number(subscription) }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const matchingContacts = contacts.filter(contact => contact.company_id === companyId)
@@ -319,12 +323,11 @@ function QuoteForm({ companies, contacts, deals, canManageProfit, onClose, onSav
         contact_id: String(form.get('contact_id')),
         ...(dealId ? { deal_id: String(dealId) } : {}),
         quote_number: reference.trim(),
-        one_off_value: Number(form.get('one_off_value') || 0),
-        subscription_value: Number(form.get('subscription_value') || 0),
+        ...values,
         issued_on: issuedOn,
         chase_due_date: addBusinessDays(issuedOn, 5),
         notes: String(form.get('notes') || '').trim() || null,
-      }, canManageProfit ? String(form.get('profit') ?? '') : '')
+      }, canManageProfit ? profit : '')
       await onSaved()
       onClose()
     } catch (e) { setError((e as Error).message); setSaving(false) }
@@ -345,6 +348,7 @@ function QuoteForm({ companies, contacts, deals, canManageProfit, onClose, onSav
           <select required value={companyId} onChange={event => {
             setCompanyId(event.target.value)
             setReference('')
+            setProfit('')
             setError('')
           }} className="form-input">
             <option value="">Choose customer</option>
@@ -364,12 +368,14 @@ function QuoteForm({ companies, contacts, deals, canManageProfit, onClose, onSav
           <input required name="issued_on" type="date" defaultValue={today} className="form-input" />
         </label>
         <label className={label}>One-off value (£)
-          <input name="one_off_value" type="number" min="0" step="0.01" className="form-input" />
+          <input name="one_off_value" type="number" min="0" step="0.01" className="form-input"
+            value={oneOff} onChange={event => setOneOff(event.target.value)} />
         </label>
         <label className={label}>Subscription value (£)
-          <input name="subscription_value" type="number" min="0" step="0.01" className="form-input" />
+          <input name="subscription_value" type="number" min="0" step="0.01" className="form-input"
+            value={subscription} onChange={event => setSubscription(event.target.value)} />
         </label>
-        {canManageProfit && <ProfitField key={companyId} />}
+        {canManageProfit && <ProfitField value={profit} change={setProfit} sales={firstBillValue(values)} />}
         {!!deals.length && <label className={label}>Opportunity
           <select key={companyId} name="deal_id" disabled={!companyId} className="form-input">
             <option value="">No linked opportunity</option>

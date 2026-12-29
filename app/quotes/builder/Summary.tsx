@@ -2,7 +2,7 @@ import Image from 'next/image'
 import { Eye, Printer } from 'lucide-react'
 import { calculate, money, readyToIssue, type CustomerCopy } from '@/lib/quoteBuilder'
 import { primary, secondary } from './Assist'
-import { addBusinessDays } from '@/lib/quoteActions'
+import { addBusinessDays, formatProfitMargin } from '@/lib/quoteActions'
 import { ProfitField } from '../ProfitEditor'
 
 const billing = (term: number) => term === 1 ? 'One-off' : 'Monthly · ' + term + ' months'
@@ -38,7 +38,7 @@ export function Summary({ totals, preview, checks, internal, forecast }: {
       <button className={primary + ' w-full'} disabled={invalid} onClick={preview}><Eye size={16} /> Customer preview</button>
     </section>
     {forecast && <section className="grid gap-2 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-      <ProfitField value={forecast.value} change={forecast.change} />
+      <ProfitField value={forecast.value} change={forecast.change} sales={invalid ? 0 : totals.first.net / 100} />
       <p className="text-xs leading-5 text-stone-600">
         {forecast.manual ? 'Manual forecast.' : totals.first.profit === null ? 'Missing costs. Enter a forecast if known.' : 'Based on first-bill profit excluding VAT.'}
         {' '}Admin only. Saved when issued.
@@ -51,16 +51,19 @@ export function Summary({ totals, preview, checks, internal, forecast }: {
       {checks} {checks === 1 ? 'price needs' : 'prices need'} checking. The last check is missing or over 90 days old.
     </p>}
     {internal && <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-      <h2 className="font-bold">Internal figures</h2>
+      <h2 className="font-bold">Profit by billing period</h2>
       <table className="mt-3 w-full text-right text-sm tabular-nums">
-        <thead className="text-xs text-stone-500"><tr><th className="text-left">Ex VAT</th><th>Sales</th><th>Profit</th></tr></thead>
+        <thead className="text-xs text-stone-500"><tr><th className="text-left">Ex VAT</th><th>Sales</th><th>Profit / margin</th></tr></thead>
         <tbody>{[totals.once, totals.monthly, totals.year, totals.threeYears].map((t, i) => <tr key={i} className="border-b border-stone-100">
           <td className="py-3 text-left">{['One-off', 'Monthly', 'Year 1', '36 months'][i]}</td>
           <td>{invalid ? '—' : amount(t.net)}</td>
-          <td className={t.profit !== null && t.profit < 0 ? 'text-red-700' : 'font-semibold'}>{invalid || t.profit === null ? '—' : amount(t.profit)}</td>
+          <td className={t.profit !== null && t.profit < 0 ? 'text-red-700' : 'font-semibold'}>
+            {invalid || t.profit === null ? '—' : amount(t.profit)}
+            <span className="block text-xs font-medium">{invalid ? '—' : formatProfitMargin(t.profit, t.net)}</span>
+          </td>
         </tr>)}</tbody>
       </table>
-      <p className="mt-3 text-xs leading-5 text-stone-500">Projections assume renewals at the same rates and include one-off charges once. Missing costs leave profit blank.</p>
+      <p className="mt-3 text-xs leading-5 text-stone-500">These figures use item costs and exclude any manual forecast. Projections assume renewals at the same rates and count one-off charges once.</p>
     </section>}
   </aside>
 }

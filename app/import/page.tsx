@@ -141,17 +141,15 @@ export default function ImportPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Step 01
+              Lead imports
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Import your lead spreadsheet.
+              Import leads from a CSV
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              Upload your CSV file and the dashboard will flag rows with
-              multiple contact names, missing emails, unknown business sizes or
-              DNC values that need checking.
+              Upload a spreadsheet to check for missing emails, multiple names in one row and other details that need review.
             </p>
           </div>
         </div>

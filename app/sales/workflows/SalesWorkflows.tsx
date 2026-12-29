@@ -80,7 +80,7 @@ export default function SalesWorkflows() {
   }).length
 
   return <>
-    <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50"><div className="mx-auto max-w-7xl px-4 py-9"><p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Sales work queues</p><h1 className="mt-4 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Timing should never be accidental.</h1><p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">See every health-check report, proposal decision and contract renewal that needs attention.</p></div></section>
+    <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50"><div className="mx-auto max-w-7xl px-4 py-9"><p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Revenue</p><h1 className="mt-4 text-balance text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Sales follow-ups and renewals</h1><p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Check outstanding IT reports, proposal decision dates and upcoming contract renewals.</p></div></section>
     <section className="mx-auto max-w-7xl px-4 py-8">
       {error ? <p className="mb-5 rounded-xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p> : null}
       <div className="grid gap-4 sm:grid-cols-3"><Metric label="Reports outstanding" value={reportsOutstanding} urgent={reportsOutstanding > 0} /><Metric label="Proposal decisions due" value={dueProposals.length} urgent={dueProposals.length > 0} /><Metric label="Renewals within 180 days" value={renewals180} /></div>

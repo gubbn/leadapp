@@ -13,9 +13,9 @@ export const playbookMonths: PlaybookMonth[] = [
     key: '2026-08',
     label: 'August 2026',
     shortLabel: 'Aug',
-    theme: 'Build the engine',
+    theme: 'Campaign setup and target accounts',
     objective:
-      'Create the foundations required to generate and measure demand.',
+      'Prepare the first 100 accounts, campaign materials and reports.',
     target:
       '100 targets | landing page live | CRM ready | 2 case studies prepared',
     tasks: [
@@ -33,7 +33,7 @@ export const playbookMonths: PlaybookMonth[] = [
     key: '2026-09',
     label: 'September 2026',
     shortLabel: 'Sep',
-    theme: 'Are the basics covered?',
+    theme: 'IT Resilience Check launch',
     objective:
       'Launch the IT Resilience Check through personal outreach and local relationships.',
     target:
@@ -53,9 +53,9 @@ export const playbookMonths: PlaybookMonth[] = [
     key: '2026-10',
     label: 'October 2026',
     shortLabel: 'Oct',
-    theme: 'Human cybersecurity',
+    theme: 'Cybersecurity awareness for staff',
     objective:
-      'Use Cybersecurity Awareness Month to make security practical, human and jargon-free.',
+      'Share practical advice for staff during Cybersecurity Awareness Month.',
     target:
       '8 qualified opportunities | 6 checks | 3 proposals | 1 speaking opportunity',
     tasks: [
@@ -73,7 +73,7 @@ export const playbookMonths: PlaybookMonth[] = [
     key: '2026-11',
     label: 'November 2026',
     shortLabel: 'Nov',
-    theme: 'Plan before it breaks',
+    theme: 'IT budgets for 2027',
     objective:
       'Reach leadership teams while they are setting priorities and budgets for 2027.',
     target:
@@ -93,9 +93,9 @@ export const playbookMonths: PlaybookMonth[] = [
     key: '2026-12',
     label: 'December 2026',
     shortLabel: 'Dec',
-    theme: 'The quiet Christmas test',
+    theme: 'IT cover over Christmas',
     objective:
-      'Create urgency around holiday resilience without using fear-based marketing.',
+      'Help customers check backups and support arrangements before the Christmas break.',
     target:
       '100% pipeline has next action | all proposals followed up | January diary seeded',
     tasks: [
@@ -113,9 +113,9 @@ export const playbookMonths: PlaybookMonth[] = [
     key: '2027-01',
     label: 'January 2027',
     shortLabel: 'Jan',
-    theme: 'A simpler IT year',
+    theme: 'Switching IT providers',
     objective:
-      'Convert nurtured demand and position switching as safe, planned and people-first.',
+      'Follow up with prospects and explain how to plan a change of IT provider.',
     target:
       '10 qualified opportunities | 6 checks | 5+ proposals | six-month review complete',
     tasks: [

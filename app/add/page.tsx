@@ -280,17 +280,15 @@ export default function AddLeadPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Add lead
+              Relationships
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Add a company and contact.
+              Add a lead
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              Add a company directly into the CRM, with an optional first
-              contact. The app checks for existing companies by domain or name
-              and checks contact emails before saving.
+              Enter the company details and, if available, a contact. Compass checks for matching companies and email addresses before saving.
             </p>
           </div>
         </div>

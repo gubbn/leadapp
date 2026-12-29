@@ -56,7 +56,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'support_ticket',
     label: 'Support ticket',
-    shortPrompt: 'A routine call revealed something bigger.',
+    shortPrompt: 'What did the engineer find?',
     description:
       'Look for closed tickets where the team prevented a risk, found a hidden cause, or produced a useful lesson—not ordinary password resets.',
     example:
@@ -66,7 +66,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'site_visit',
     label: 'Site visit',
-    shortPrompt: 'Show useful work happening locally.',
+    shortPrompt: 'What did you install or repair?',
     description:
       'A photo and one line from the engineer is enough. Network audits, installations, or even the van outside a client site build familiarity.',
     example: 'On site today checking Wi-Fi coverage before a team expansion.',
@@ -75,7 +75,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'repeated_question',
     label: 'Repeated client question',
-    shortPrompt: 'Publish the answer you keep giving.',
+    shortPrompt: 'Which question came up more than once?',
     description:
       'When several clients ask the same thing, capture the question and the plain-English answer. Repetition proves the topic is relevant.',
     example: 'Do we really need MFA if everyone already has a strong password?',
@@ -84,7 +84,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'team_chat',
     label: 'Team chat / Teams',
-    shortPrompt: 'Lift a useful win from the team conversation.',
+    shortPrompt: 'Which fix could help other customers?',
     description:
       'Scan internal wins or interesting fixes once a week. The engineers already produced the insight; the bank simply captures it.',
     example: 'The team spotted an unusual login rule before it became an incident.',
@@ -93,7 +93,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'renewal_review',
     label: 'Renewal or quarterly review',
-    shortPrompt: 'Turn review outcomes into evidence.',
+    shortPrompt: 'What changed after the review?',
     description:
       'Capture savings, risks removed, improvements made, or the next strategic step. Anonymise the client when permission is unavailable.',
     example: 'Removed unused licences and reduced annual software spend by 20%.',
@@ -102,7 +102,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'client_onboarding',
     label: 'New client onboarding',
-    shortPrompt: 'Capture the before and after.',
+    shortPrompt: 'What improved for the new customer?',
     description:
       'Record what was broken or risky when the client arrived, what changed, and what the new situation means for their team.',
     example: 'From shared passwords and no tested backup to managed access and recovery.',
@@ -111,7 +111,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'industry_news',
     label: 'Industry news reaction',
-    shortPrompt: 'Explain what today’s news means locally.',
+    shortPrompt: 'How does the news affect local organisations?',
     description:
       'React to a breach, outage, scam, or technology change with a practical explanation for businesses, charities, or schools of your audience’s size.',
     example: 'What the cloud outage means—and the continuity checks worth doing today.',
@@ -120,7 +120,7 @@ const sources: SourceDefinition[] = [
   {
     key: 'team_moment',
     label: 'Team moment',
-    shortPrompt: 'Show the humans behind the service.',
+    shortPrompt: 'What’s new in the team?',
     description:
       'Birthdays, anniversaries, new starters, charity days, learning, or the office dog all make the brand more familiar and approachable.',
     example: 'Celebrating five years with the engineer clients know by name.',
@@ -134,7 +134,7 @@ const pillars: Record<
 > = {
   save: {
     label: 'Save',
-    promise: 'Useful enough to keep',
+    promise: 'Checklists and practical advice',
     description:
       'A practical lesson, warning, checklist, or real incident that helps someone avoid a problem later.',
     test: 'Would a reader save this so they can act on it?',
@@ -142,7 +142,7 @@ const pillars: Record<
   },
   explainer: {
     label: 'Explainer',
-    promise: 'Makes IT easier to understand',
+    promise: 'Answers to common IT questions',
     description:
       'Answer a common question in plain English: what it is, why it matters, and what a sensible next step looks like.',
     test: 'Does this remove confusion without drowning people in jargon?',
@@ -150,7 +150,7 @@ const pillars: Record<
   },
   local_face: {
     label: 'Local Face',
-    promise: 'Shows the people doing the work',
+    promise: 'Team news and local projects',
     description:
       'Human, local, behind-the-scenes content that builds recognition and trust before a prospect needs help.',
     test: 'Does this make Fixing IT feel familiar and approachable?',
@@ -158,7 +158,7 @@ const pillars: Record<
   },
   proof: {
     label: 'Proof',
-    promise: 'Shows a credible result',
+    promise: 'Customer results and testimonials',
     description:
       'A before-and-after story, measurable improvement, testimonial, or outcome that demonstrates the value of the work.',
     test: 'Does this give evidence rather than simply claiming we are good?',
@@ -353,15 +353,13 @@ export default function ContentBankPage() {
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div className="max-w-3xl">
               <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">
-                Social content bank
+                Growth
               </p>
               <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-                Capture real stories while they are fresh.
+                Social content bank
               </h1>
               <p className="mt-5 text-base leading-7 text-stone-600">
-                Turn work already happening across Fixing IT into useful,
-                credible social content. Capture the raw story now; a director
-                can review the permissions and pillar later.
+                Save ideas for social posts. A director can review the topic and check permission to name a customer.
               </p>
             </div>
             <button
@@ -381,7 +379,7 @@ export default function ContentBankPage() {
                     {editingId ? 'Edit idea' : 'New content idea'}
                   </p>
                   <h2 className="mt-1 text-2xl font-black text-stone-950">
-                    Capture the story, not the finished post.
+                    Story details and permissions
                   </h2>
                 </div>
                 <button type="button" onClick={() => setShowForm(false)} className="rounded-lg px-3 py-2 text-sm font-bold text-stone-500 hover:bg-stone-100">
@@ -508,9 +506,9 @@ export default function ContentBankPage() {
           <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-8 text-sm text-stone-500">Loading content bank...</div>
         ) : filteredIdeas.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-14 text-center">
-            <h2 className="text-xl font-black text-stone-900">{ideas.length ? 'No ideas match these filters.' : 'The content bank is ready.'}</h2>
+            <h2 className="text-xl font-black text-stone-900">{ideas.length ? 'No ideas match these filters.' : 'No ideas saved yet'}</h2>
             <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-stone-500">
-              {ideas.length ? 'Try clearing a filter.' : 'Start with one useful support ticket, repeated client question, or team win from this week.'}
+              {ideas.length ? 'Try clearing a filter.' : 'Add a question a customer asked or a problem the team solved this week.'}
             </p>
             {!ideas.length ? <button type="button" onClick={openCreate} className="mt-5 rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white">Capture the first idea</button> : null}
           </div>
@@ -530,9 +528,9 @@ function PillarGuide() {
   return (
     <section className="mt-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
       <div>
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">What the pillars mean</p>
-        <h2 className="mt-1 text-2xl font-black text-stone-950">Choose the job the post needs to do.</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-stone-500">The pillar is not the topic. It is the reason the post deserves to exist for the reader. If the answer is unclear, leave it unassigned for a director to review.</p>
+        <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Content pillars</p>
+        <h2 className="mt-1 text-2xl font-black text-stone-950">Purpose of the post</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-stone-500">Choose a pillar based on what you want readers to do. If you’re unsure, leave it for a director to review.</p>
       </div>
       <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {(Object.keys(pillars) as PillarKey[]).map((key) => {
@@ -558,7 +556,7 @@ function SourceGuide() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Idea prompts</p>
-            <h2 className="mt-1 text-xl font-black text-stone-950">Where content comes from</h2>
+            <h2 className="mt-1 text-xl font-black text-stone-950">Sources for post ideas</h2>
           </div>
           <span className="rounded-lg bg-stone-100 px-3 py-2 text-xs font-black text-stone-600">Show 8 sources ▾</span>
         </div>

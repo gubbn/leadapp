@@ -68,9 +68,9 @@ export default function CustomerDirectory({ values }: { values: Awaited<ReturnTy
       <AppHeader />
       <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50">
         <div className="mx-auto max-w-7xl px-4 py-10">
-          <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Customer zone</p>
-          <h1 className="mt-4 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Every customer, in one place.</h1>
-          <p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Open a customer to review their contacts, quotes and contract dates.{admin && ' Manage products and margins on their profile.'}</p>
+          <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">Relationships</p>
+          <h1 className="mt-4 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">Customer directory</h1>
+          <p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">Open a customer to see contacts, quotes and contract dates.{admin && ' You can also manage products and review margins.'}</p>
           <div className="mt-5 flex flex-wrap gap-3">
             {admin && <Link href="/customers/dashboard" prefetch={false} className="inline-flex items-center gap-2 rounded-xl bg-stone-950 px-4 py-2.5 text-sm font-bold text-white hover:bg-stone-700">
               <LayoutDashboard size={17} aria-hidden /> Customer dashboard

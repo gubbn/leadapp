@@ -449,14 +449,13 @@ export default function OffersPage() {
                 ← Back to dashboard
               </Link>
               <p className="mt-6 inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-                Offers
+                Growth
               </p>
               <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-                Track every offer in one place.
+                Offers and claims
               </h1>
               <p className="mt-5 text-base leading-7 text-stone-600">
-                See what is live, which source brought the leads in, and how
-                much limited inventory is still available.
+                Check availability, record claims and see where each lead came from.
               </p>
             </div>
 

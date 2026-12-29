@@ -107,12 +107,12 @@ export default function DuplicatesPage() {
               Fixing IT
             </p>
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-stone-400">
-              Marketing Dashboard
+              Compass
             </p>
           </Link>
 
           <nav className="hidden items-center gap-2 text-sm font-semibold text-stone-600 md:flex">
-            <NavLink href="/">Dashboard</NavLink>
+            <NavLink href="/">Today</NavLink>
             <NavLink href="/companies">Companies</NavLink>
             <NavLink href="/contacts">Contacts</NavLink>
             <NavLink href="/campaigns">Campaigns</NavLink>
@@ -134,13 +134,11 @@ export default function DuplicatesPage() {
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Possible duplicate businesses.
+              Possible duplicate companies
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              These companies may be duplicates because they share a similar
-              company name or the same domain. Review them before exporting
-              campaign lists.
+              Compare companies with similar names or matching website domains before exporting a campaign list.
             </p>
           </div>
         </div>

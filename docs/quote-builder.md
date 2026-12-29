@@ -128,6 +128,10 @@ Select **lost** in the register or the quote record. Enter an optional reason an
 
 ### Profit forecasts
 
+**Margin** is the saved profit divided by the first bill excluding VAT, shown as a percentage. The first bill includes one-off charges and one month of subscriptions. A dash means the profit is missing or the bill has no positive value. A recorded profit of £0 on a positive bill shows 0.0%.
+
+Administrators can see this percentage beside the profit in the register and on each quote. Changing the forecast updates the margin. The builder also shows margins by line and billing period using item costs. A manual forecast changes only the first-bill forecast and its margin. Customer previews, PDFs and shared notes exclude these figures.
+
 Sign in with Microsoft 365 as a member of **Compass-Administrators**. The builder pre-fills **Profit forecast (£)** with first-bill profit, covering one-off charges and one month of subscriptions, excluding VAT and less their costs. Missing costs leave the field blank. You can override the amount or choose **Use calculated profit**. The forecast is saved when you record the quote. A manual override is separate from the working draft and never appears in the customer preview, PDF or shared notes.
 
 Enter a forecast when recording an existing quote, or select the amount or **Add profit** in the register or quote record. Blank means unknown. Zero and negative values are accepted. **Forecasted profit** totals issued and chased quotes. **Won profit** totals all wins, using the saved amount. Lost, withdrawn and abandoned quotes contribute to neither total. Showing closed quotes does not change the totals.

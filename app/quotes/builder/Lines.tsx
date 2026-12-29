@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, Plus, Search, Trash2 } from 'lucide-react'
 import { money, newLine, stale, unitPrice, type Catalogue, type Line, type Product } from '@/lib/quoteBuilder'
+import { formatProfitMargin } from '@/lib/quoteActions'
 import { Compare, field, label, secondary, type Sources } from './Assist'
 
 export function Picker({ catalogue, add, internal }: { catalogue: Catalogue; add: (line: Line) => void; internal: boolean }) {
@@ -106,7 +107,9 @@ export function EditLine({ line, net, profit, product, sources, today, update, r
         <label className={label}>Unit sell (£)
           <input className={field} type="number" step="any" readOnly={line.pricing !== 'fixed'} value={price ?? ''}
             onChange={e => update({ sell: numeric(e.target.value), checked: null })} /></label>
-        {internal && <><div className={label}>Line profit <span className="py-2 text-sm">{profit === null ? 'Unknown' : money(profit / 100)}</span></div>
+        {internal && <><div className={label}>Line profit / margin
+          <span className="py-2 text-sm">{profit === null ? 'Unknown' : money(profit / 100)} · {formatProfitMargin(profit, net)}</span>
+        </div>
         <label className={label}>Supplier SKU
           <input className={field} maxLength={100} value={line.sku} onChange={e => update({ sku: e.target.value, ...resetSupplier })} /></label>
         <label className={label}>Stock

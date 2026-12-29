@@ -192,9 +192,9 @@ export default function ScorecardWorkspace() {
         <div className="mx-auto max-w-7xl px-4 py-10 md:py-12">
           <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
             <div className="max-w-3xl">
-              <p className="text-xs font-black uppercase tracking-[0.22em] text-red-400">Strategy scorecard</p>
-              <h1 className="mt-4 text-4xl font-black tracking-tight md:text-5xl">Know what moved, what converted and what needs attention.</h1>
-              <p className="mt-4 max-w-2xl text-base leading-7 text-stone-300">Record the monthly activity that is not already in the CRM, compare it with the plan and use the review to choose next month&apos;s priorities.</p>
+              <p className="text-xs font-black uppercase tracking-[0.22em] text-red-400">Strategy</p>
+              <h1 className="mt-4 text-4xl font-black tracking-tight md:text-5xl">Monthly sales scorecard</h1>
+              <p className="mt-4 max-w-2xl text-base leading-7 text-stone-300">Compare results with targets, check conversion rates and record what to change next month.</p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link href="/playbook" className="rounded-xl bg-red-600 px-4 py-3 text-sm font-black text-white transition hover:bg-red-500">Back to playbook</Link>
                 <Link href="/reports" className="rounded-xl border border-stone-700 px-4 py-3 text-sm font-black text-stone-200 transition hover:border-stone-500">Open operational reports</Link>
@@ -282,8 +282,8 @@ export default function ScorecardWorkspace() {
             <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm md:p-7">
               <div className="flex flex-col justify-between gap-3 border-b border-stone-100 pb-5 sm:flex-row sm:items-end">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Conversion</p>
-                  <h2 className="mt-2 text-2xl font-black text-stone-950">Where momentum becomes revenue</h2>
+                  <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Sales funnel</p>
+                  <h2 className="mt-2 text-2xl font-black text-stone-950">Conversion rates by stage</h2>
                 </div>
                 <p className="text-xs font-bold text-stone-400">Blank inputs are excluded</p>
               </div>
@@ -324,15 +324,15 @@ export default function ScorecardWorkspace() {
 
             <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Monthly review</p>
-              <h2 className="mt-2 text-xl font-black text-stone-950">What did the numbers teach us?</h2>
-              <p className="mt-2 text-xs leading-5 text-stone-500">Capture the strongest signal, the biggest constraint and what will change next month.</p>
+              <h2 className="mt-2 text-xl font-black text-stone-950">Results and next steps</h2>
+              <p className="mt-2 text-xs leading-5 text-stone-500">Which targets did you miss, why, and what will you change next month?</p>
               <textarea rows={8} value={state[selectedReviewKey]?.note ?? ''} onChange={(event) => setState((current) => ({ ...current, [selectedReviewKey]: { note: event.target.value } }))} onBlur={(event) => void persist(selectedReviewKey, { note: event.target.value.trim() })} className="form-input mt-4 resize-y" placeholder="Example: Conversations improved, but too few moved to proposals. Tighten discovery qualification and book proposal reviews before sending documents." />
               <p className="mt-3 text-[10px] font-bold uppercase tracking-wide text-stone-400">Saved when you leave the field</p>
             </section>
 
             <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Friday routine</p>
-              <ol className="mt-3 space-y-3 text-sm font-bold leading-5 text-red-950"><li>1. Complete the missing actuals.</li><li>2. Review conversion, not just activity.</li><li>3. Explain the most important gap.</li><li>4. Choose one change for next week.</li></ol>
+              <ol className="mt-3 space-y-3 text-sm font-bold leading-5 text-red-950"><li>1. Complete the missing actuals.</li><li>2. Check conversion rates at each stage.</li><li>3. Explain the most important gap.</li><li>4. Choose one change for next week.</li></ol>
             </section>
           </aside>
         </div>

@@ -107,16 +107,15 @@ export default function AutomationPage() {
 
           <div className="mt-6 max-w-4xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Automation
+              Email campaigns
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Send, track and follow up from Microsoft 365.
+              Microsoft 365 email setup
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              Build towards automatic campaign sending, reply tracking and
-              follow-up queues while keeping control over what gets sent.
+              Check the sending mailbox and permissions, then send a test email.
             </p>
           </div>
         </div>

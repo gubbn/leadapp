@@ -16,17 +16,15 @@ export default function CampaignsPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Campaigns
+              Growth
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Build campaigns and review performance.
+              Email campaigns
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              Build new mail merge campaigns, save selected companies to
-              campaign history, then review bounced emails, out-of-office
-              replies, quotes and customers.
+              Create a mail merge list or review the results of a previous campaign.
             </p>
           </div>
         </div>

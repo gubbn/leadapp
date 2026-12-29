@@ -6,6 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import * as jose from 'jose'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 const require = createRequire(import.meta.url)
@@ -296,7 +297,10 @@ test('the login page renders password controls only for a matching fallback or p
     'next/headers': { cookies: async () => jar, headers: async () => new Headers({ host: new URL(origin).host }) },
   }).default
   const html = async error => renderToStaticMarkup(await page({ searchParams: Promise.resolve({ error, next: '/onboarding' }) }))
-  assert.match(await html(), /Sign in with Microsoft 365/)
+  const login = await html()
+  assert.match(login, /Sign in to Compass/)
+  assert.match(login, /Sign in with Microsoft 365/)
+  assert.doesNotMatch(login, /authori[sz]ed work account|authori[sz]ed Fixing IT team members only/i)
   for (const error of [undefined, 'sso_failed', 'sso_provider', 'sso_account', 'sso_unavailable', 'access_denied']) {
     assert.doesNotMatch(await html(error), /password|master account/i)
   }
@@ -443,6 +447,38 @@ test('the customer approval badge only appears on won quotes', () => {
   assert.match(renderToStaticMarkup(Badge({ status: 'won' })), /Approved/)
   for (const status of ['issued', 'chased', 'lost', 'withdrawn', 'abandoned']) {
     assert.equal(renderToStaticMarkup(Badge({ status })), '')
+  }
+})
+
+test('quote margins follow the saved or overridden forecast and stay out of customer and standard staff views', () => {
+  const actions = load('lib/quoteActions')
+  const builder = load('lib/quoteBuilder')
+  const editor = load('app/quotes/ProfitEditor.tsx', {
+    '@/lib/quoteActions': actions, '@/lib/crm': load('lib/crm'), './quoteRegister': {},
+  })
+  const quote = { id: makeId(20), quote_number: 'Q1', one_off_value: 100, subscription_value: 50 }
+  const renderProfit = amount => renderToStaticMarkup(createElement(editor.default, { quote, amount }))
+  assert.match(renderProfit(30), /20\.0%/)
+  assert.match(renderProfit(-15), /-10\.0%/)
+  assert.doesNotMatch(renderProfit(null), /\d%/)
+
+  const { Summary, Preview, trackerNotes } = load('app/quotes/builder/Summary.tsx', {
+    '@/lib/quoteActions': actions, '@/lib/quoteBuilder': builder, '../ProfitEditor': editor,
+    './Assist': {}, 'next/image': { default: () => null },
+  })
+  const draft = { reference: 'Q1', date: '2026-12-01', message: '', vat: 20,
+    lines: [{ ...builder.newLine(), name: 'Install', pricing: 'fixed', cost: 60, sell: 100 }] }
+  const totals = builder.calculate(draft)
+  const internal = renderToStaticMarkup(createElement(Summary, {
+    totals, internal: true, forecast: { value: '25', manual: true, change() {} },
+  }))
+  assert.match(internal, /25\.0%/)
+  assert.match(internal, /40\.0%/)
+  const copy = builder.customerCopy(draft, totals)
+  const standard = renderToStaticMarkup(createElement(Summary, { totals, internal: false }))
+  const preview = renderToStaticMarkup(createElement(Preview, { copy, company: 'Example', contact: 'Sam' }))
+  for (const text of [standard, preview, trackerNotes(copy)]) {
+    assert.doesNotMatch(text, /margin|profit|25\.0%|40\.0%/i)
   }
 })
 

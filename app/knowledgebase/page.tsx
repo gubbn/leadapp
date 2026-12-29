@@ -16,14 +16,12 @@ const sections: GuideSection[] = [
   {
     id: 'overview',
     title: '1. CRM overview',
-    summary: 'What the Fixing IT CRM is designed to achieve.',
+    summary: 'How companies, contacts and sales records fit together.',
     keywords: 'overview purpose mission pipeline leads marketing sales',
     content: (
       <>
         <p>
-          The CRM is the working system for turning local organisations into long-term Fixing IT
-          clients. It combines lead data, relationship history, marketing activity, opportunities
-          and the six-month marketing playbook.
+          Use Compass to record leads, track sales opportunities and plan marketing campaigns.
         </p>
         <GuideList items={[
           'Companies are the main account records. Contacts, tasks, activities, campaigns and opportunities connect to them.',
@@ -32,18 +30,18 @@ const sections: GuideSection[] = [
           'The primary commercial focus is managed IT support, supported by cybersecurity, Microsoft 365, digital strategy and projects.',
           'The introductory offer is the free 30-minute IT Resilience Check with a PDF report.',
         ]} />
-        <Note>Keep the system human: record useful context, agreed timing and the person involved—not just a generic sales status.</Note>
+        <Note>Record who you spoke to, what you agreed and when to follow up.</Note>
       </>
     ),
   },
   {
     id: 'daily',
     title: '2. The Today workspace',
-    summary: 'Your starting point every working day.',
+    summary: 'Tasks, quote follow-ups and recent activity.',
     keywords: 'today dashboard tasks overdue stalled activity daily',
     content: (
       <>
-        <p>Open <LinkText href="/">Today</LinkText> first. It brings together the work that needs attention now.</p>
+        <p>Open <LinkText href="/">Today</LinkText> to check overdue tasks and upcoming follow-ups.</p>
         <GuideList items={[
           'Due now shows open tasks due today, overdue tasks and tasks with no date.',
           'Overdue identifies commitments that should be resolved or rescheduled immediately.',
@@ -125,7 +123,7 @@ const sections: GuideSection[] = [
         </p>
         <h3>County reporting workflow</h3>
         <p>
-          Open <LinkText href="/location-research">Location Categories</LinkText>, work through
+          Open <LinkText href="/location-research">Locations by county</LinkText>, work through
           “Unclassified only”, then check County Coverage in Reports. Nottinghamshire, Derbyshire
           and Lincolnshire remain separate; North, South, West and East Riding variants are combined
           into Yorkshire in the report.
@@ -136,7 +134,7 @@ const sections: GuideSection[] = [
   {
     id: 'prospecting',
     title: '6. Prospecting and qualification',
-    summary: 'Turn clean company records into actionable prospects.',
+    summary: 'Research companies, add decision-makers and qualify leads.',
     keywords: 'prospecting research qualified nurture disqualified enrichment decision maker next action',
     content: (
       <>
@@ -166,7 +164,7 @@ const sections: GuideSection[] = [
   {
     id: 'sales',
     title: '7. Sales pipeline',
-    summary: 'Move qualified interest toward a 36-month contract.',
+    summary: 'Track opportunities from the first call to a signed contract.',
     keywords: 'sales deal pipeline opportunity stages health check proposal contract won lost on hold nurture',
     content: (
       <>
@@ -212,7 +210,7 @@ const sections: GuideSection[] = [
   {
     id: 'content',
     title: '9. Social content workflow',
-    summary: 'Turn real client-facing knowledge into regular content.',
+    summary: 'Save ideas, check permissions and plan social posts.',
     keywords: 'social content bank planner facebook linkedin posts blog newsletter',
     content: (
       <>
@@ -221,7 +219,7 @@ const sections: GuideSection[] = [
           'Content Bank captures support lessons, site visits, common questions, industry news and team moments.',
           'The Social Planner links back to the Content Bank: review saved ideas first, then move the strongest material into the appropriate weekday notes.',
           'Never identify a client without permission. Anonymise examples when consent has not been obtained.',
-          'Social Planner uses a fixed five-day rhythm: Make It Happen Monday, Testimonial Tuesday, What’s Happening Wednesday, Cyber Threat Thursday and Fixing IT Friday.',
+          'The weekly planner has five themes, from Make It Happen Monday through Testimonial Tuesday, What’s Happening Wednesday and Cyber Threat Thursday to Fixing IT Friday.',
           'Monday covers the work driving the week; Tuesday uses customer proof; Wednesday draws from tickets, FAQs, business news or company updates; Thursday is cyber news and advice; Friday recaps the week.',
           'Facebook Groups tracks local groups, the last posting date and the script used.',
           'Reuse one strong idea across LinkedIn, a newsletter and a blog rather than inventing three unrelated topics.',
@@ -233,11 +231,11 @@ const sections: GuideSection[] = [
   {
     id: 'playbook',
     title: '10. Marketing playbook and reporting',
-    summary: 'Hold the six-month growth plan accountable.',
+    summary: 'Compare monthly results with the six-month targets.',
     keywords: 'playbook strategy monthly weekly scorecard reports kpi targets',
     content: (
       <>
-        <p>The <LinkText href="/playbook">Marketing Playbook</LinkText> contains the six-month strategy, monthly actions and weekly rhythm. Use the <LinkText href="/scorecard">Strategy Scorecard</LinkText> to record actuals, review conversion and capture what changes next.</p>
+        <p>The <LinkText href="/playbook">Marketing Playbook</LinkText> contains the six-month strategy, monthly actions and weekly checklist. Use the <LinkText href="/scorecard">monthly sales scorecard</LinkText> to record results, review conversion rates and plan changes.</p>
         <GuideList items={[
           'Complete weekly actions rather than treating the Playbook as reference material only.',
           'Record monthly leads, qualified opportunities, meetings, proposals, wins and revenue.',
@@ -255,7 +253,7 @@ const sections: GuideSection[] = [
   {
     id: 'routines',
     title: '11. Operating routines',
-    summary: 'The repeatable daily, weekly and monthly process.',
+    summary: 'Daily, weekly and monthly checklists.',
     keywords: 'routine daily weekly monthly checklist accountability',
     content: (
       <>
@@ -286,11 +284,11 @@ const sections: GuideSection[] = [
   {
     id: 'rules',
     title: '12. CRM rules and troubleshooting',
-    summary: 'Standards that keep the system useful.',
+    summary: 'Record checks and common fixes.',
     keywords: 'rules troubleshooting duplicates errors save rls login dnc quality',
     content: (
       <>
-        <h3>Non-negotiable rules</h3>
+        <h3>Data entry rules</h3>
         <GuideList items={[
           'No active prospect without a next action and due date.',
           'Do not create duplicate companies when an existing match is available.',
@@ -325,11 +323,10 @@ export default function KnowledgeBasePage() {
       <AppHeader />
       <section className="border-b border-stone-200 bg-gradient-to-br from-stone-950 via-stone-900 to-red-950 text-white">
         <div className="mx-auto max-w-7xl px-4 py-12">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-red-300">Fixing IT operating manual</p>
-          <h1 className="mt-3 text-4xl font-black tracking-tight md:text-5xl">CRM Knowledge Base</h1>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-red-300">Fixing IT</p>
+          <h1 className="mt-3 text-4xl font-black tracking-tight md:text-5xl">Compass knowledge base</h1>
           <p className="mt-4 max-w-3xl leading-7 text-stone-300">
-            The complete guide to managing data, prospecting, marketing activity and sales
-            opportunities—from first import to signed client.
+            Find instructions for importing leads, managing contacts, running campaigns and tracking sales.
           </p>
           <label className="mt-7 block max-w-2xl">
             <span className="sr-only">Search the knowledge base</span>

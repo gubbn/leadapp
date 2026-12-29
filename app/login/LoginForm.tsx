@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import { ArrowRight, CheckCircle2, LockKeyhole, Radar, ShieldCheck } from 'lucide-react'
+import { ArrowRight, CheckCircle2, LockKeyhole, Radar } from 'lucide-react'
 import PasswordForm from './PasswordForm'
 
 type LoginOptions = {
@@ -33,39 +33,18 @@ export default function LoginForm({ ssoEnabled, microsoft, allowPassword, previe
 
   return (
     <main className="grid min-h-screen bg-stone-950 text-white lg:grid-cols-[1.05fr_0.95fr]">
-      <section className="relative hidden min-h-screen overflow-hidden border-r border-white/10 p-10 lg:flex lg:flex-col lg:justify-between xl:p-16">
+      <section className="relative hidden min-h-screen overflow-hidden border-r border-white/10 p-10 lg:flex lg:flex-col lg:justify-center xl:p-16">
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
           <div className="absolute -left-48 -top-48 h-[36rem] w-[36rem] rounded-full bg-red-600/20 blur-3xl" />
           <Radar className="absolute -bottom-24 -right-24 h-[34rem] w-[34rem] rotate-12 text-white/[0.035]" strokeWidth={0.45} />
-          <div className="absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
         </div>
 
-        <div className="relative flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-stone-900 ring-1 ring-white/10 shadow-[0_12px_35px_rgba(221,63,39,0.22)]">
-            <Image src="/compass-screen-logo.svg" alt="" width={44} height={44} priority />
-          </span>
+        <div className="relative flex items-center justify-center gap-5">
+          <Image src="/compass-screen-logo.svg" alt="" width={88} height={88} priority />
           <div>
-            <p className="text-base font-black">Fixing IT</p>
-            <p className="mt-0.5 text-[0.62rem] font-bold uppercase tracking-[0.22em] text-stone-400">Compass</p>
+            <p className="text-sm font-bold uppercase tracking-[0.22em] text-red-400">Fixing IT</p>
+            <p className="mt-1 text-5xl font-black tracking-[-0.05em] xl:text-7xl">Compass</p>
           </div>
-        </div>
-
-        <div className="relative max-w-2xl">
-          <p className="text-[0.68rem] font-black uppercase tracking-[0.24em] text-red-400">One focused workspace</p>
-          <h1 className="mt-5 text-5xl font-black leading-[1.02] tracking-[-0.05em] xl:text-7xl">
-            Relationships.<br />
-            Revenue.<br />
-            <span className="text-red-500">Momentum.</span>
-          </h1>
-          <p className="mt-7 max-w-xl text-lg leading-8 text-stone-400">
-            The daily operating system for turning conversations into lasting customer relationships.
-          </p>
-        </div>
-
-        <div className="relative flex flex-wrap gap-x-7 gap-y-3 text-xs font-bold text-stone-400">
-          <span className="inline-flex items-center gap-2"><CheckCircle2 size={15} className="text-emerald-400" />Relationship context</span>
-          <span className="inline-flex items-center gap-2"><CheckCircle2 size={15} className="text-emerald-400" />Pipeline clarity</span>
-          <span className="inline-flex items-center gap-2"><CheckCircle2 size={15} className="text-emerald-400" />Campaign rhythm</span>
         </div>
       </section>
 
@@ -81,17 +60,13 @@ export default function LoginForm({ ssoEnabled, microsoft, allowPassword, previe
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-[0.16em] text-stone-600 shadow-sm">
-            <ShieldCheck size={14} className="text-red-600" />
-            Private workspace
-          </div>
-          <h2 className="mt-5 text-4xl font-black tracking-[-0.04em] text-stone-950">{linkEmail ? 'Connect your account' : 'Welcome back.'}</h2>
+          <h1 className="text-4xl font-black tracking-[-0.04em] text-stone-950">{linkEmail ? 'Connect your account' : 'Sign in to Compass'}</h1>
           {linkEmail ? (
             <div className="mt-5 rounded-xl border border-stone-200 bg-white p-4 text-sm leading-6 text-stone-600">
               <strong className="flex items-center gap-2 text-emerald-800"><CheckCircle2 size={17} /> Microsoft 365 verified</strong>
               <p className="mt-2">Confirm your Compass password once to connect your existing data. This server will keep an encrypted database session for up to 30 days. You can disconnect in Settings.</p>
             </div>
-          ) : <p className="mt-3 text-sm leading-6 text-stone-600">Sign in to pick up where you left off.</p>}
+          ) : null}
 
           {displayedError ? (
             <p role="alert" className="mt-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-700">
@@ -132,13 +107,12 @@ export default function LoginForm({ ssoEnabled, microsoft, allowPassword, previe
             </p>
           ) : null}
           {!linkEmail && (microsoft || ssoEnabled) ? (
-            <div className="mt-8 space-y-4">
-              {microsoft ? <>
-              <a href={`/auth/microsoft?next=${encodeURIComponent(next)}`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-950 px-4 py-3.5 text-sm font-black text-white shadow-sm hover:bg-red-600">
-                Sign in with Microsoft 365 <ArrowRight size={17} />
-              </a>
-              <p className="text-center text-xs leading-5 text-stone-500">Use your authorised work account.</p>
-              </> : <p role="alert" className="text-sm font-bold text-red-700">Microsoft 365 sign-in is unavailable. Contact your administrator.</p>}
+            <div className="mt-8">
+              {microsoft ? (
+                <a href={`/auth/microsoft?next=${encodeURIComponent(next)}`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-950 px-4 py-3.5 text-sm font-black text-white shadow-sm hover:bg-red-600">
+                  Sign in with Microsoft 365 <ArrowRight size={17} />
+                </a>
+              ) : <p role="alert" className="text-sm font-bold text-red-700">Microsoft 365 sign-in is unavailable. Contact your administrator.</p>}
             </div>
           ) : null}
 
@@ -147,10 +121,6 @@ export default function LoginForm({ ssoEnabled, microsoft, allowPassword, previe
           )}
           {canCheck && microsoft && !linkEmail && !result &&
             <a href={`/auth/microsoft?check=1&next=${encodeURIComponent(next)}`} className="mt-5 block text-center text-xs text-stone-500 underline underline-offset-4">Check Microsoft 365 access</a>}
-
-          <p className="mt-7 text-center text-xs leading-5 text-stone-400">
-            Authorised Fixing IT team members only.
-          </p>
         </div>
       </section>
     </main>

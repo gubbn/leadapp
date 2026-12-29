@@ -4,7 +4,7 @@ import test from 'node:test'
 import { calculate, customerCopy, newLine, readyToIssue, stale, recommendations, termsSnapshot } from '../lib/quoteBuilder.ts'
 import { comparePrices, gatewayRates, paxRates, searchPaxProducts, suppliers } from '../lib/quoteSuppliers.ts'
 import { mergePrices, priceError, priceRole, pricesOf, sellingCatalogue } from '../lib/priceList.ts'
-import { appendLossReason, nextQuoteNumber, parseProfit, profitTotals } from '../lib/quoteActions.ts'
+import { appendLossReason, firstBillValue, formatProfitMargin, nextQuoteNumber, parseProfit, profitTotals } from '../lib/quoteActions.ts'
 
 test('a dated loss reason is appended to the quote notes without replacing their contents', () => {
   const notes = '2 × licences\n\nTerms and conditions\nExisting wording'
@@ -37,6 +37,19 @@ test('forecasts support losses and distinguish zero from missing or invalid valu
   }
 })
 
+test('quote margins use one-off sales plus one subscription payment, excluding VAT', () => {
+  const sales = firstBillValue({ one_off_value: 120.10, subscription_value: 79.90 })
+  assert.equal(sales, 200)
+  assert.equal(firstBillValue({ one_off_value: null, subscription_value: 12.34 }), 12.34)
+  assert.equal(firstBillValue({ one_off_value: 0.1, subscription_value: 0.2 }), 0.3)
+  assert.equal(formatProfitMargin(50, sales), '25.0%')
+  assert.equal(formatProfitMargin(0, sales), '0.0%')
+  assert.equal(formatProfitMargin(-10, sales), '-5.0%')
+  assert.equal(formatProfitMargin(10, 30), '33.3%')
+  for (const missing of [null, undefined, NaN]) assert.equal(formatProfitMargin(missing, sales), '—')
+  for (const invalid of [null, 0, -5, Infinity]) assert.equal(formatProfitMargin(10, invalid), '—')
+})
+
 test('profit follows live outcomes without double counting closed, missing or deleted quotes', () => {
   const quotes = ['issued', 'chased', 'won', 'lost', 'withdrawn', 'abandoned', 'issued', 'won']
     .map((status, i) => ({ id: String(i), status }))
@@ -57,6 +70,7 @@ test('dashboard E32:E34 and G32 reconcile, including monthly and one-off profit'
   const value = calculate(demo)
   assert.deepEqual(value.errors, [])
   assert.deepEqual(value.first, { net: 20700, tax: 4140, gross: 24840, profit: 17271 })
+  assert.equal(formatProfitMargin(value.first.profit, value.first.net), '83.4%')
   assert.equal(value.monthly.profit, 2271)
   assert.equal(value.year.net, 83400)
   assert.equal(value.threeYears.net, 220200)
@@ -120,7 +134,7 @@ test('an incomplete or old draft remains previewable but cannot be printed or is
 test('customer copy excludes all internal fields and unselected private catalogue data', () => {
   const d = draft(make({ sell: 50, cost: 21.49, supplier: 'Do not share', sku: 'secret', note: 'Visible note' }))
   const text = JSON.stringify(customerCopy(d, calculate(d)))
-  assert.doesNotMatch(text, /21\.49|profit|cost|supplier|Do not share|secret|multiplier|key|checked|sku/i)
+  assert.doesNotMatch(text, /21\.49|profit|margin|cost|supplier|Do not share|secret|multiplier|key|checked|sku/i)
   assert.match(text, /Visible note/)
 })
 

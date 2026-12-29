@@ -70,6 +70,19 @@ export type NewQuote = {
 export type QuoteProfits = Record<string, number | null>
 export const profitError = 'Enter a profit in pounds with up to two decimal places, or leave it blank.'
 
+// The saved forecast covers the one-off charges and one month of subscriptions, ex VAT.
+export function firstBillValue(quote: { one_off_value: number | null; subscription_value: number | null }) {
+  return (Math.round(Number(quote.one_off_value) * 100) + Math.round(Number(quote.subscription_value) * 100)) / 100
+}
+
+const marginFormat = new Intl.NumberFormat('en-GB', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+// Both amounts must use the same units (pounds in the register, pence in the builder).
+export function formatProfitMargin(profit: number | null | undefined, sales: number | null) {
+  if (profit == null || !Number.isFinite(profit) || sales == null || !Number.isFinite(sales) || sales <= 0) return '—'
+  return marginFormat.format(profit / sales)
+}
+
 // Blank means unknown. A real zero or a projected loss is meaningful.
 export function parseProfit(input: unknown) {
   if (typeof input !== 'string') return undefined

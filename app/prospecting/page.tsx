@@ -153,10 +153,10 @@ export default function ProspectingPage() {
       <AppHeader />
       <section className="border-b border-stone-200 bg-gradient-to-br from-white via-stone-50 to-red-50">
         <div className="mx-auto max-w-7xl px-4 py-10">
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Daily prospecting queue</p>
-          <h1 className="mt-3 text-4xl font-black tracking-tight text-stone-950">Turn clean data into conversations.</h1>
+          <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Relationships</p>
+          <h1 className="mt-3 text-4xl font-black tracking-tight text-stone-950">Prospecting queue</h1>
           <p className="mt-3 max-w-3xl text-stone-600">
-            Research, enrich and qualify companies, then create the next action, campaign target or sales opportunity.
+            Fill in missing company details, qualify leads and schedule follow-ups.
           </p>
         </div>
       </section>

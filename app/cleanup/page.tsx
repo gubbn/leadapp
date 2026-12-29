@@ -1024,12 +1024,11 @@ export default function CleanupPage() {
           <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-stone-950">
-                Cleanup & approval
+                Review and approve imported leads
               </h1>
 
               <p className="mt-2 max-w-3xl text-sm text-stone-600">
-                Edit imported rows, submit clean rows for approval, review submitted
-                rows where needed, then approve them into companies and contacts.
+                Correct flagged rows and submit them for approval. Approved rows become company and contact records.
               </p>
             </div>
 

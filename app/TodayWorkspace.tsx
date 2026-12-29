@@ -199,16 +199,12 @@ export default function TodayWorkspace() {
                   <CalendarDays size={14} className="text-red-400" />
                   <time dateTime={today}>{todayLabel}</time>
                 </span>
-                <span className="inline-flex items-center gap-2 text-stone-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  Workspace live
-                </span>
               </div>
-              <h1 className="mt-5 text-4xl font-black tracking-[-0.045em] text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.02]">
-                Focus on what moves<br className="hidden sm:block" /> the relationship forward.
+              <h1 className="mt-5 text-balance text-4xl font-black tracking-[-0.045em] text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.02]">
+                Today’s tasks and follow-ups
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-7 text-stone-400">
-                Your priorities and latest conversations in one place.
+                Check overdue tasks, follow up on quotes and review recent activity.
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">
@@ -229,7 +225,7 @@ export default function TodayWorkspace() {
             <Metric icon={<CircleAlert size={17} />} label="Overdue" value={overdueTasks.length} urgent={overdueTasks.length > 0} />
             <Metric icon={<BriefcaseBusiness size={17} />} label="Open pipeline" value={formatCurrency(pipelineValue)} />
             <Metric icon={<TrendingUp size={17} />} label="Weighted forecast" value={formatCurrency(weightedValue)} />
-            <Metric icon={<Building2 size={17} />} label="CRM reach" value={`${companies.length} / ${contactCount}`} helper="companies / contacts" />
+            <Metric icon={<Building2 size={17} />} label="CRM records" value={`${companies.length} / ${contactCount}`} helper="companies / contacts" />
           </div>
         </div>
       </section>
@@ -287,7 +283,7 @@ export default function TodayWorkspace() {
                       </li>
                     ))}
                   </ol>
-                ) : <div className="py-6"><Empty text="Nothing is due. Add a next action to keep momentum visible." /></div>}
+                ) : <div className="py-6"><Empty text="No tasks or follow-ups are due." /></div>}
               </div>
               {nextActions.length > 10 ? (
                 <button type="button" onClick={() => setShowAllActions((open) => !open)} aria-expanded={showAllActions} className="mx-5 mb-5 text-sm font-bold text-red-600 hover:underline sm:mx-6">
@@ -301,9 +297,9 @@ export default function TodayWorkspace() {
                 <Radar size={110} strokeWidth={0.7} className="absolute -bottom-7 -right-5 rotate-12 text-white/15 transition group-hover:rotate-6 group-hover:scale-105" />
                 <div className="relative flex items-start justify-between gap-5">
                   <div>
-                    <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-red-100">Prospecting pulse</p>
+                    <p className="text-[0.65rem] font-black uppercase tracking-[0.2em] text-red-100">Prospecting queue</p>
                     <p className="mt-3 text-2xl font-black tracking-tight">{researchQueueCount} ready to research</p>
-                    <p className="mt-2 text-sm leading-6 text-red-100">{qualifiedProspectCount} qualified and ready for a considered next step.</p>
+                    <p className="mt-2 text-sm leading-6 text-red-100">{qualifiedProspectCount} qualified {qualifiedProspectCount === 1 ? 'prospect' : 'prospects'}</p>
                   </div>
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-red-600"><ArrowRight size={17} /></span>
                 </div>
@@ -316,7 +312,7 @@ export default function TodayWorkspace() {
 
             <section className="rounded-2xl border border-stone-200 bg-white shadow-[0_12px_40px_rgba(16,19,18,0.05)] xl:col-span-2">
               <div className="flex items-center justify-between gap-4 border-b border-stone-100 px-5 py-5 sm:px-6">
-                <SectionTitle icon={<Sparkles size={18} />} eyebrow="Relationship signal" title="Latest activity" />
+                <SectionTitle icon={<Sparkles size={18} />} eyebrow="Activity log" title="Recent updates" />
                 <span className="text-xs font-bold text-stone-400">Most recent first</span>
               </div>
               <div className="grid divide-y divide-stone-100 px-5 sm:grid-cols-2 sm:divide-x sm:divide-y-0 sm:px-6 lg:grid-cols-4">
@@ -465,7 +461,7 @@ function TaskForm({ companies, onClose, onSaved }: { companies: Company[]; onClo
     if (saveError) { setError(saveError.message); setSaving(false); return }
     await onSaved(); onClose()
   }
-  return <InlineForm title="Add a next action" onClose={onClose}><form onSubmit={submit} className="grid gap-4 md:grid-cols-4"><input required name="title" className="form-input md:col-span-2" placeholder="What needs to happen?" /><input name="due_date" type="date" className="form-input" /><select name="priority" className="form-input"><option value="normal">Normal priority</option><option value="high">High priority</option><option value="urgent">Urgent</option><option value="low">Low priority</option></select><select name="company_id" className="form-input md:col-span-2"><option value="">No company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.company_name}</option>)}</select><div className="flex gap-3 md:col-span-2 md:justify-end">{error ? <p className="mr-auto text-xs font-bold text-red-600">{error}</p> : null}<button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-bold text-stone-500">Cancel</button><button disabled={saving} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-black text-white">{saving ? 'Saving...' : 'Add task'}</button></div></form></InlineForm>
+  return <InlineForm title="Add task" onClose={onClose}><form onSubmit={submit} className="grid gap-4 md:grid-cols-4"><input required name="title" className="form-input md:col-span-2" placeholder="What needs to happen?" /><input name="due_date" type="date" className="form-input" /><select name="priority" className="form-input"><option value="normal">Normal priority</option><option value="high">High priority</option><option value="urgent">Urgent</option><option value="low">Low priority</option></select><select name="company_id" className="form-input md:col-span-2"><option value="">No company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.company_name}</option>)}</select><div className="flex gap-3 md:col-span-2 md:justify-end">{error ? <p className="mr-auto text-xs font-bold text-red-600">{error}</p> : null}<button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-bold text-stone-500">Cancel</button><button disabled={saving} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-black text-white">{saving ? 'Saving...' : 'Add task'}</button></div></form></InlineForm>
 }
 
 function ActivityForm({ companies, onClose, onSaved }: { companies: Company[]; onClose: () => void; onSaved: () => Promise<void> }) {
@@ -483,7 +479,7 @@ function ActivityForm({ companies, onClose, onSaved }: { companies: Company[]; o
     if (saveError) { setError(saveError.message); setSaving(false); return }
     await onSaved(); onClose()
   }
-  return <InlineForm title="Log relationship activity" onClose={onClose}><form onSubmit={submit} className="grid gap-4 md:grid-cols-4"><select required name="company_id" className="form-input"><option value="">Choose company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.company_name}</option>)}</select><select name="activity_type" className="form-input"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option><option value="meeting">Meeting</option><option value="health_check">Health check</option><option value="proposal">Proposal</option></select><input required name="summary" className="form-input md:col-span-2" placeholder="What happened and what matters next?" /><div className="flex gap-3 md:col-span-4 md:justify-end">{error ? <p className="mr-auto text-xs font-bold text-red-600">{error}</p> : null}<button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-bold text-stone-500">Cancel</button><button disabled={saving} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-black text-white">{saving ? 'Saving...' : 'Log activity'}</button></div></form></InlineForm>
+  return <InlineForm title="Log activity" onClose={onClose}><form onSubmit={submit} className="grid gap-4 md:grid-cols-4"><select required name="company_id" className="form-input"><option value="">Choose company</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.company_name}</option>)}</select><select name="activity_type" className="form-input"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option><option value="meeting">Meeting</option><option value="health_check">Health check</option><option value="proposal">Proposal</option></select><input required name="summary" className="form-input md:col-span-2" placeholder="Summary and agreed follow-up" /><div className="flex gap-3 md:col-span-4 md:justify-end">{error ? <p className="mr-auto text-xs font-bold text-red-600">{error}</p> : null}<button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-bold text-stone-500">Cancel</button><button disabled={saving} className="rounded-xl bg-red-600 px-4 py-2 text-sm font-black text-white">{saving ? 'Saving...' : 'Log activity'}</button></div></form></InlineForm>
 }
 
 function InlineForm({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {

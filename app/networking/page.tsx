@@ -236,11 +236,11 @@ export default function NetworkingPage() {
           <div className="grid gap-9 lg:grid-cols-[1.4fr_0.6fr] lg:items-end">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.28em] text-red-400">Little black book</p>
-              <h1 className="mt-4 max-w-4xl text-4xl font-black tracking-tight md:text-6xl">Remember the person, the room and the opportunity.</h1>
-              <p className="mt-5 max-w-2xl text-base leading-7 text-stone-300">Turn every attendee list into useful context: where you met, who they work for, and which live opportunity the relationship could help.</p>
+              <h1 className="mt-4 max-w-4xl text-4xl font-black tracking-tight md:text-6xl">Networking events and attendees</h1>
+              <p className="mt-5 max-w-2xl text-base leading-7 text-stone-300">Record who you met at each event and link attendees to contacts, companies and sales opportunities.</p>
             </div>
             <button onClick={() => setImportOpen(true)} className="rounded-2xl bg-red-600 px-6 py-4 text-left shadow-[0_14px_40px_rgba(0,0,0,0.3)] transition hover:bg-red-500">
-              <span className="block text-xs font-black uppercase tracking-widest text-red-100">After your next event</span>
+              <span className="block text-xs font-black uppercase tracking-widest text-red-100">PDF or manual entry</span>
               <span className="mt-1 block text-lg font-black">+ Add attendee list</span>
             </button>
           </div>
@@ -253,10 +253,10 @@ export default function NetworkingPage() {
         {syncMessage ? <p className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">LBB company sync complete: {syncMessage}.</p> : null}
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Metric label="Networking groups" value={groups.length} note="Your regular rooms" />
-          <Metric label="Events remembered" value={events.length} note="With useful context" />
-          <Metric label="People met" value={uniquePeopleCount} note="Unique people across every event" />
-          <Metric label="Opportunity links" value={linkedOpportunityCount} note="Introductions with purpose" accent />
+          <Metric label="Networking groups" value={groups.length} note="Groups on file" />
+          <Metric label="Events recorded" value={events.length} note="Across all groups" />
+          <Metric label="People met" value={uniquePeopleCount} note="Each person counted once" />
+          <Metric label="Opportunity links" value={linkedOpportunityCount} note="Attendees linked to a deal" accent />
         </div>
 
         {importOpen ? (
@@ -279,7 +279,7 @@ export default function NetworkingPage() {
           <section className="rounded-3xl border border-stone-300 bg-[#f8f5ef] p-5 shadow-sm">
             <div className="flex items-end justify-between gap-4 border-b border-stone-300 pb-4">
               <div>
-                <p className="text-xs font-black uppercase tracking-widest text-red-600">The regular rooms</p>
+                <p className="text-xs font-black uppercase tracking-widest text-red-600">Networking</p>
                 <h2 className="mt-2 text-2xl font-black text-stone-950">Your groups</h2>
               </div>
               <span className="text-sm font-bold text-stone-400">{groups.length}</span>
@@ -319,13 +319,13 @@ export default function NetworkingPage() {
                   <p className="mt-2 text-xs font-bold text-stone-500">{formatDate(event.event_date)} · {attendeeCounts.get(event.id) ?? 0} people</p>
                 </button>)}
               </div>
-            ) : <EmptyState title="No events remembered yet" text="Upload a PDF or add attendees by hand to begin." />}
+            ) : <EmptyState title="No events recorded yet" text="Upload a PDF or add attendees by hand to begin." />}
           </section>
         </div>
 
         <section className="mt-6 overflow-hidden rounded-3xl border border-stone-300 bg-white shadow-sm">
           <div className="flex items-end justify-between gap-4 border-b border-stone-200 p-5">
-            <div><p className="text-xs font-black uppercase tracking-widest text-red-600">Names with context</p><h2 className="mt-2 text-2xl font-black text-stone-950">{selectedEventId ? eventById.get(selectedEventId)?.event_name : 'Recently added'}</h2></div>
+            <div><p className="text-xs font-black uppercase tracking-widest text-red-600">Attendees</p><h2 className="mt-2 text-2xl font-black text-stone-950">{selectedEventId ? eventById.get(selectedEventId)?.event_name : 'Recently added'}</h2></div>
             {selectedEventId ? <button onClick={() => setSelectedEventId('')} className="text-sm font-black text-stone-500 hover:text-red-600">Clear filter</button> : null}
           </div>
           {recentAttendees.length ? <div className="divide-y divide-stone-200">{recentAttendees.map((attendee) => {
@@ -514,7 +514,7 @@ function ImportEventPanel({ groups, events, attendees, companies, contacts, deal
   }
 
   return <section className="mt-8 overflow-hidden rounded-3xl border border-stone-700 bg-stone-950 text-white shadow-2xl">
-    <div className="flex items-start justify-between gap-6 border-b border-stone-800 p-6"><div><p className="text-xs font-black uppercase tracking-[0.2em] text-red-400">New memory</p><h2 className="mt-2 text-3xl font-black">Who was in the room?</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-stone-400">Upload the list, check what was read, then choose any CRM and opportunity links before saving.</p></div><button onClick={onClose} className="rounded-xl border border-stone-700 px-3 py-2 text-sm font-black text-stone-300 hover:bg-stone-800">Close</button></div>
+    <div className="flex items-start justify-between gap-6 border-b border-stone-800 p-6"><div><p className="text-xs font-black uppercase tracking-[0.2em] text-red-400">New event</p><h2 className="mt-2 text-3xl font-black">Add an attendee list</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-stone-400">Upload a PDF or enter names manually. Check the suggested matches before saving.</p></div><button onClick={onClose} className="rounded-xl border border-stone-700 px-3 py-2 text-sm font-black text-stone-300 hover:bg-stone-800">Close</button></div>
     <div className="grid gap-4 border-b border-stone-800 p-6 md:grid-cols-2 lg:grid-cols-4">
       <label className="text-xs font-black uppercase tracking-wide text-stone-400">Group<select value={groupId} onChange={(event) => setGroupId(event.target.value)} className="form-input mt-2 normal-case"><option value="__new__">+ New networking group</option>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
       {groupId === '__new__' ? <label className="text-xs font-black uppercase tracking-wide text-stone-400">New group name<input value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} className="form-input mt-2 normal-case" placeholder="e.g. BNI Chester" /></label> : null}
@@ -531,7 +531,7 @@ function ImportEventPanel({ groups, events, attendees, companies, contacts, deal
       const visibleDeals = draft.companyId ? deals.filter((deal) => deal.company_id === draft.companyId) : deals
       const suggested = Boolean(draft.contactId || draft.companyId)
       return <article key={draft.draftId} className="rounded-2xl border border-stone-700 bg-stone-900 p-4"><div className="mb-3 flex items-center justify-between"><p className="text-xs font-black uppercase tracking-wide text-stone-500">Person {index + 1}{suggested ? <span className="ml-2 text-amber-400">Possible CRM match</span> : null}</p><button onClick={() => setDrafts((current) => current.filter((item) => item.draftId !== draft.draftId))} className="text-xs font-black text-stone-500 hover:text-red-400">Remove</button></div><div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"><input value={draft.name} onChange={(event) => updateDraft(draft.draftId, 'name', event.target.value)} className="form-input" placeholder="Full name" aria-label={`Person ${index + 1} full name`} /><input value={draft.company} onChange={(event) => updateDraft(draft.draftId, 'company', event.target.value)} className="form-input" placeholder="Company" aria-label={`Person ${index + 1} company`} /><input value={draft.role} onChange={(event) => updateDraft(draft.draftId, 'role', event.target.value)} className="form-input" placeholder="Role (optional)" aria-label={`Person ${index + 1} role`} /><input value={draft.email} onChange={(event) => updateDraft(draft.draftId, 'email', event.target.value)} className="form-input" placeholder="Email" aria-label={`Person ${index + 1} email`} /><input value={draft.website} onChange={(event) => updateDraft(draft.draftId, 'website', event.target.value)} className="form-input" placeholder="Website" aria-label={`Person ${index + 1} website`} /><input value={draft.phone} onChange={(event) => updateDraft(draft.draftId, 'phone', event.target.value)} className="form-input" placeholder="Phone (optional)" aria-label={`Person ${index + 1} phone`} /></div><textarea value={draft.notes} onChange={(event) => updateDraft(draft.draftId, 'notes', event.target.value)} rows={2} className="form-input mt-3" placeholder="Notes for this person (saved in their company file)" aria-label={`Person ${index + 1} notes`} /><div className="mt-3 grid gap-3 md:grid-cols-3"><select value={draft.contactId} onChange={(event) => updateDraft(draft.draftId, 'contactId', event.target.value)} className="form-input"><option value="">No existing contact link</option>{contacts.map((contact) => <option key={contact.id} value={contact.id}>{contactName(contact)}{contact.email ? ` · ${contact.email}` : ''}</option>)}</select><select value={draft.companyId} onChange={(event) => updateDraft(draft.draftId, 'companyId', event.target.value)} className="form-input"><option value="">No existing company link</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.company_name}</option>)}</select><select value={draft.dealId} onChange={(event) => updateDraft(draft.draftId, 'dealId', event.target.value)} className="form-input"><option value="">No opportunity link</option>{visibleDeals.map((deal) => <option key={deal.id} value={deal.id}>{deal.name} · {deal.stage}</option>)}</select></div>{draft.contactId && contactNames.get(draft.contactId) !== normalise(draft.name) ? <p className="mt-2 text-xs font-bold text-amber-300">Check this contact link: the names are not an exact match.</p> : null}</article>
-    })}</div><div className="mt-6 flex flex-col justify-end gap-3 sm:flex-row"><button onClick={onClose} className="rounded-xl px-5 py-3 text-sm font-black text-stone-400">Cancel</button><button onClick={() => void saveEvent()} disabled={saving} className="rounded-xl bg-red-600 px-6 py-3 text-sm font-black text-white hover:bg-red-500 disabled:opacity-50">{saving ? 'Saving the room…' : `Save event and ${drafts.filter((draft) => draft.name.trim()).length} people`}</button></div></div> : <div className="p-10 text-center"><p className="text-lg font-black">Start with the attendee list.</p><p className="mt-2 text-sm text-stone-500">You can also add people one at a time if there is no PDF.</p></div>}
+    })}</div><div className="mt-6 flex flex-col justify-end gap-3 sm:flex-row"><button onClick={onClose} className="rounded-xl px-5 py-3 text-sm font-black text-stone-400">Cancel</button><button onClick={() => void saveEvent()} disabled={saving} className="rounded-xl bg-red-600 px-6 py-3 text-sm font-black text-white hover:bg-red-500 disabled:opacity-50">{saving ? 'Saving the room…' : `Save event and ${drafts.filter((draft) => draft.name.trim()).length} people`}</button></div></div> : <div className="p-10 text-center"><p className="text-lg font-black">No attendees added yet</p><p className="mt-2 text-sm text-stone-500">You can also add people one at a time if there is no PDF.</p></div>}
   </section>
 }
 

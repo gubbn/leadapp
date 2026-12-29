@@ -205,14 +205,13 @@ export default function PlaybookWorkspace() {
           <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-end">
             <div className="max-w-3xl">
               <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-red-700">
-                Six-month growth playbook
+                Strategy
               </p>
               <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-                Turn the strategy into this week&apos;s work.
+                Six-month marketing playbook
               </h1>
               <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600">
-                Follow the monthly campaign, protect the weekly rhythm and keep
-                every opportunity moving toward a dated next action.
+                Choose a month to see campaign targets, tick off tasks and record the next sales action.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <a href="#monthly-plan" className="rounded-xl bg-stone-950 px-4 py-3 text-sm font-black text-white transition hover:bg-red-600">Open monthly plan</a>
@@ -232,7 +231,7 @@ export default function PlaybookWorkspace() {
               </div>
               <ProgressBar value={overallPercent} />
               <p className="mt-4 text-xs leading-5 text-stone-500">
-                Core outcome: 5-8 signed clients. Stretch outcome: 10-15.
+                The target is 5–8 new clients, with a stretch goal of 10–15.
               </p>
             </div>
           </div>
@@ -252,10 +251,10 @@ export default function PlaybookWorkspace() {
         <section className="mb-6 rounded-3xl border border-stone-200 bg-stone-950 p-5 text-white shadow-sm md:p-7">
           <div className="flex flex-col justify-between gap-3 border-b border-white/10 pb-5 md:flex-row md:items-end">
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-red-300">Strategy on one page</p>
-              <h2 className="mt-2 text-2xl font-black">The choices that guide the work</h2>
+              <p className="text-xs font-black uppercase tracking-[0.2em] text-red-300">Campaign brief</p>
+              <h2 className="mt-2 text-2xl font-black">Target customers and sales goals</h2>
             </div>
-            <p className="max-w-xl text-sm leading-6 text-stone-400">Use these guardrails to decide what belongs in the plan, what can wait and how every campaign should feel.</p>
+            <p className="max-w-xl text-sm leading-6 text-stone-400">Use this brief when choosing who to contact and which service to offer.</p>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {strategyPillars.map((pillar) => (
@@ -323,7 +322,7 @@ export default function PlaybookWorkspace() {
               <div className="p-5 md:p-8">
                 <div className="rounded-2xl border border-red-100 bg-red-50 p-4">
                   <p className="text-[10px] font-black uppercase tracking-[0.18em] text-red-500">
-                    Accountability target
+                    Monthly targets
                   </p>
                   <p className="mt-1 text-sm font-black leading-6 text-red-900">{month.target}</p>
                 </div>
@@ -359,10 +358,10 @@ export default function PlaybookWorkspace() {
                 <div className="mt-7 rounded-2xl bg-stone-50 p-5">
                   <label className="block">
                     <span className="text-sm font-black text-stone-800">
-                      The next action that moves revenue
+                      Next sales action
                     </span>
                     <span className="mt-1 block text-xs leading-5 text-stone-500">
-                      Make it specific: person, action and date.
+                      Record who will do what and by when.
                     </span>
                     <textarea
                       rows={3}
@@ -440,10 +439,10 @@ export default function PlaybookWorkspace() {
             <details className="rounded-2xl border border-stone-200 bg-white shadow-sm">
               <summary className="cursor-pointer list-none p-5 [&::-webkit-details-marker]:hidden">
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">
-                  Brand guardrails
+                  Brand guidelines
                 </p>
                 <p className="mt-1 text-lg font-black text-stone-950">
-                  Keep the work human +
+                  Writing campaign messages +
                 </p>
               </summary>
               <ul className="space-y-3 border-t border-stone-100 p-5">
@@ -484,7 +483,7 @@ function WeeklyRhythm({
           <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">
             Week {weekKey.split('-W')[1]}
           </p>
-          <h2 className="mt-1 text-2xl font-black text-stone-950">The repeatable week</h2>
+          <h2 className="mt-1 text-2xl font-black text-stone-950">Weekly checklist</h2>
           <p className="mt-2 text-sm text-stone-500">This checklist resets automatically each week.</p>
         </div>
         <p className="text-sm font-black text-stone-500">

@@ -387,14 +387,13 @@ function WarrantiesWorkspace({ initialWindow }: { initialWindow: WarrantyWindow 
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-9 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-3xl">
             <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">
-              Marketing timing
+              Growth
             </p>
             <h1 className="mt-3 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Warranty expiry
+              Warranty expiries
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-7 text-stone-600">
-              See who needs attention now and plan outreach up to 90 days ahead.
-              Imports skip matching warranties and use Warranty End as the expiry date.
+              Find expired warranties and those due to expire in the next 90 days. Imports skip matching warranties and use Warranty End as the expiry date.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">

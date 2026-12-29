@@ -543,17 +543,15 @@ export default function CompaniesPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Companies
+              Relationships
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Review, filter and manage companies.
+              Company directory
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              Search companies, update relationship status, open full company
-              records, review contacts and see which campaigns each company has
-              been selected for.
+              Find a company by name, location or industry. Open its record to see contacts, quotes and campaign history.
             </p>
           </div>
         </div>
@@ -775,7 +773,7 @@ export default function CompaniesPage() {
                     Edit {getCompanyName(editingCompany.raw) || 'company'}
                   </h2>
                   <p className="mt-1 text-sm text-stone-500">
-                    Update the main record in one focused form.
+                    Update company details, tags and contact preferences.
                   </p>
                 </div>
                 <button

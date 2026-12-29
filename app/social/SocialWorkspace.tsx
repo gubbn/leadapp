@@ -397,18 +397,18 @@ export function SocialWorkspace({ view }: { view: SocialView }) {
 
   const pageCopy = {
     posts: {
-      eyebrow: 'Social',
-      title: 'Generate and review social posts.',
-      description: 'Create this week\'s drafts from the notes and preferences saved in Planner Setup.',
+      eyebrow: 'Social media',
+      title: 'Social post drafts',
+      description: 'Generate posts from the notes and settings in the weekly planner.',
     },
     planner: {
-      eyebrow: 'Planner setup',
-      title: 'Set up the week and content themes.',
-      description: 'Choose the platform, tone and audience, then add the notes used to build each post.',
+      eyebrow: 'Social media',
+      title: 'Weekly social planner',
+      description: 'Choose a platform, tone and audience, then add notes for each day’s post.',
     },
     facebook: {
-      eyebrow: 'Facebook groups',
-      title: 'Manage Facebook group outreach.',
+      eyebrow: 'Social media',
+      title: 'Facebook groups',
       description: 'Track the groups you belong to, when you last posted and the script you used.',
     },
   }[view]
@@ -445,14 +445,13 @@ export function SocialWorkspace({ view }: { view: SocialView }) {
           <aside className="mb-6 flex flex-col gap-4 rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 to-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.16em] text-red-600">
-                Start with the Content Bank
+                Content bank
               </p>
               <h2 className="mt-1 text-lg font-black text-stone-950">
-                Turn saved ideas into this week&apos;s posts.
+                Ideas for this week’s posts
               </h2>
               <p className="mt-1 max-w-3xl text-sm leading-6 text-stone-600">
-                Check the bank for ticket lessons, FAQs, testimonials, cyber news and team updates,
-                then bring the strongest ideas into the five-day planner below.
+                Look through saved ideas and add the ones you want to use to the planner below.
               </p>
             </div>
             <Link
@@ -571,7 +570,7 @@ export function SocialWorkspace({ view }: { view: SocialView }) {
                 Facebook outreach
               </p>
               <h2 className="mt-1 text-xl font-black text-stone-950">
-                Groups we&apos;re members of
+                Group membership and posting history
               </h2>
               <p className="mt-1 text-sm text-stone-500">
                 Keep track of where you post, when you last posted and the script you used.

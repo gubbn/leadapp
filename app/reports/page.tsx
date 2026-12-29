@@ -431,17 +431,15 @@ export default function ReportsPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Reports
+              Strategy
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Marketing reports and lead stats.
+              Sales and marketing reports
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              A dashboard view of company relationships, campaign readiness,
-              cleanup health, DNC records, industries and high-opportunity
-              contacts.
+              Review weekly sales activity, campaign eligibility and lead data by industry, size and location.
             </p>
           </div>
         </div>
@@ -467,7 +465,7 @@ export default function ReportsPage() {
                     This week
                   </p>
                   <h2 className="mt-1 text-2xl font-black text-stone-950">
-                    Weekly activity and funnel report
+                    Sales activity and conversions
                   </h2>
                   <p className="mt-2 text-sm text-stone-500">
                     {formatDisplayDate(weekRange.start)}–{formatDisplayDate(new Date(weekRange.end.getTime() - 86400000))}
@@ -493,8 +491,8 @@ export default function ReportsPage() {
 
               <div className="mt-6 grid gap-5 lg:grid-cols-2">
                 <div className="rounded-2xl bg-stone-50 p-5">
-                  <h3 className="font-black text-stone-950">Weekly funnel</h3>
-                  <p className="mt-1 text-xs text-stone-500">Movement recorded during this Monday-to-Sunday period.</p>
+                  <h3 className="font-black text-stone-950">Sales funnel</h3>
+                  <p className="mt-1 text-xs text-stone-500">Activity recorded from Monday to Sunday.</p>
                   <div className="mt-4">
                     <BarList rows={[
                       { label: 'Companies added', value: weekReport.companiesAdded },
@@ -519,7 +517,7 @@ export default function ReportsPage() {
               </div>
 
               <div className="mt-6 rounded-2xl border border-stone-200 p-5">
-                <h3 className="font-black text-stone-950">Recent work this week</h3>
+                <h3 className="font-black text-stone-950">Recent activity</h3>
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   {weekReport.activities.slice(0, 8).map((activity) => (
                     <div key={activity.id} className="border-l-2 border-red-100 pl-4">
@@ -574,7 +572,7 @@ export default function ReportsPage() {
               />
 
               <SummaryCard
-                label="90+ days opportunity"
+                label="No contact in 90+ days"
                 value={due90Count}
                 urgent={due90Count > 0}
               />
@@ -595,7 +593,7 @@ export default function ReportsPage() {
               </ReportPanel>
 
               <ReportPanel
-                title="Campaign email health"
+                title="Campaign email quality"
                 subtitle="Based on mail merge export contacts."
               >
                 <BarList
@@ -636,7 +634,7 @@ export default function ReportsPage() {
 
               <ReportPanel
                 title="County coverage"
-                subtitle="Companies by county; Yorkshire county variants are combined."
+                subtitle="Yorkshire counties are grouped together."
               >
                 <BarList rows={countyCoverage} />
               </ReportPanel>
@@ -649,7 +647,7 @@ export default function ReportsPage() {
               </ReportPanel>
 
               <ReportPanel
-                title="Import and cleanup health"
+                title="Import and approval status"
                 subtitle="Rows imported, approved and still needing work."
               >
                 <BarList
@@ -665,7 +663,7 @@ export default function ReportsPage() {
 
             <div className="mt-6 grid gap-6 lg:grid-cols-2">
               <ReportPanel
-                title="High-opportunity contacts"
+                title="Contacts due for follow-up"
                 subtitle="Campaign-ready contacts with 90+ days since last contact."
               >
                 <SimpleTable

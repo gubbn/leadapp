@@ -148,11 +148,10 @@ export default function LocationResearchPage() {
         <div className="mx-auto max-w-7xl px-4 py-10">
           <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Data quality</p>
           <h1 className="mt-3 text-4xl font-black tracking-tight text-stone-950">
-            Location categories
+            Locations by county
           </h1>
           <p className="mt-3 max-w-3xl text-stone-600">
-            Categorise the towns, villages and cities already held in the CRM by UK county or
-            administrative area. Company information is maintained in Companies.
+            Assign a county or administrative area to each town, city or village for location reports.
           </p>
         </div>
       </section>

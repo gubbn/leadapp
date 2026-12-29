@@ -6,7 +6,7 @@ import ProductFields from '@/app/components/ProductFields'
 import { Plus, Trash2 } from 'lucide-react'
 import { money } from '@/lib/quoteBuilder'
 import { formatShortDate } from '@/lib/crm'
-import { effectiveEndDate, productBilling, revenueAmounts, type QuoteProduct } from '@/lib/customerRevenue'
+import { effectiveEndDate, productBilling, profitability, revenueAmounts, type QuoteProduct } from '@/lib/customerRevenue'
 import { changeQuoteProduct, quoteProducts } from './productActions'
 
 type Quote = {
@@ -81,7 +81,11 @@ export default function QuoteProducts({ quote, disabled }: { quote: Quote; disab
   }
 
   const charges = { 'one-off': 0, monthly: 0, annual: 0 }
-  for (const product of products ?? []) charges[product.cycle] += revenueAmounts(product).charge
+  const rows = products?.map(item => {
+    const { cost, charge } = revenueAmounts(item)
+    charges[item.cycle] += charge
+    return { item, charge, margin: profitability(cost, charge).margin }
+  })
   const mismatch = charges['one-off'] !== Math.round(quote.one_off_value * 100) ||
     charges.monthly !== Math.round(quote.subscription_value * 100)
 
@@ -103,14 +107,14 @@ export default function QuoteProducts({ quote, disabled }: { quote: Quote; disab
     {!editing && error && <p role="alert" className="mt-3 text-sm font-bold text-red-700">{error}</p>}
     {notice && <p role="status" className="mt-3 text-sm font-bold text-emerald-800">{notice}</p>}
     {!error && !products && <p className="mt-3 text-sm text-stone-500">Loading products…</p>}
-    {products && products.length > 0 && <>
+    {rows && rows.length > 0 && <>
       <div className="mt-4 max-h-80 overflow-auto rounded-xl border border-stone-200">
         <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
           <thead className="sticky top-0 bg-stone-100 text-xs text-stone-700"><tr>
             <th className="p-3 text-left">Product or service</th>
-            {['Qty', 'Unit cost', 'Unit sell', 'Charge ex VAT', ''].map(title => <th className="p-3" key={title}>{title}</th>)}
+            {['Qty', 'Unit cost', 'Unit sell', 'Charge ex VAT', 'Margin', ''].map(title => <th className="p-3" key={title}>{title}</th>)}
           </tr></thead>
-          <tbody>{products.map(item => <tr key={item.id} className="border-t border-stone-100">
+          <tbody>{rows.map(({ item, charge, margin }) => <tr key={item.id} className="border-t border-stone-100">
             <td className="min-w-44 max-w-72 whitespace-normal p-3 text-left">
               <strong className="wrap-anywhere">{item.name}</strong>
               <p className="mt-1 text-xs text-stone-600">{schedule(item)}</p>
@@ -119,7 +123,8 @@ export default function QuoteProducts({ quote, disabled }: { quote: Quote; disab
             <td className="p-3">{item.quantity}</td>
             <td className="p-3">{item.cost_pence === null ? <span className="font-bold text-amber-800">Cost needed</span> : money(item.cost_pence / 100)}</td>
             <td className="p-3">{money(item.price_pence / 100)}</td>
-            <td className="p-3 font-bold">{money(revenueAmounts(item).charge / 100)}</td>
+            <td className="p-3 font-bold">{money(charge / 100)}</td>
+            <td className="p-3">{margin}</td>
             <td className="p-3"><button disabled={disabled} className="font-bold text-red-700" onClick={() => edit(item)}
               aria-label={'Edit ' + item.name}>Edit</button></td>
           </tr>)}</tbody>

@@ -3,6 +3,18 @@ import 'server-only'
 // Add releases at the top with their release date and the changes visible to administrators.
 export const updates = [
   {
+    date: '2026-12-29',
+    type: 'Quotes',
+    title: 'Added profit margins to quotes',
+    description: 'Administrators can see the first-bill margin in the quote register and on each quote. The builder shows margins for individual items and billing periods. Customer quotes and PDFs exclude these figures.',
+  },
+  {
+    date: '2026-12-29',
+    type: 'Navigation',
+    title: 'Updated page headings and sign-in text',
+    description: 'Page titles and menu descriptions now name the records and tasks on each page. The sign-in page has fewer instructions. Access permissions are unchanged.',
+  },
+  {
     date: '2026-12-28',
     type: 'Security',
     title: 'Updated Compass and its file processing tools',

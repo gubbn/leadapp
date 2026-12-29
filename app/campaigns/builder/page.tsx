@@ -563,16 +563,15 @@ export default function CampaignBuilderPage() {
 
           <div className="mt-6 max-w-3xl">
             <p className="inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700">
-              Campaign builder
+              Email campaigns
             </p>
 
             <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-              Build, save and export campaign lists.
+              Campaign builder
             </h1>
 
             <p className="mt-5 text-base leading-7 text-stone-600">
-              Name your campaign, choose your filters, save the selected
-              companies to campaign history and download a clean CSV.
+              Filter companies, select recipients and save the list before downloading a CSV for mail merge.
             </p>
           </div>
 

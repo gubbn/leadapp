@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
 import AppHeader from '@/app/components/AppHeader'
 import { formatCurrency, formatShortDate } from '@/lib/crm'
-import { appendLossReason, duplicateQuote, isOpenQuote, QUOTE_ACTION_SETUP, quoteToday, type QuoteActionDates } from '@/lib/quoteActions'
+import { appendLossReason, duplicateQuote, firstBillValue, isOpenQuote, QUOTE_ACTION_SETUP, quoteToday, type QuoteActionDates } from '@/lib/quoteActions'
 import { supabase } from '@/lib/supabaseClient'
 import { saveQuoteFollowUp } from '../saveQuoteFollowUp'
 import { confirmQuoteDeletion, deleteQuote, loadProfits } from '../quoteRegister'
@@ -167,7 +167,7 @@ export default function QuoteDetailPage() {
             setAskingLoss(false)
           }} />}
         <div className={'grid gap-4 ' + (profits.amounts ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
-          <Metric label="Total value" value={formatCurrency(Number(quote.one_off_value) + Number(quote.subscription_value))} />
+          <Metric label="First bill ex VAT" value={formatCurrency(firstBillValue(quote), 2)} />
           <Metric label="Next chase" value={formatShortDate(quote.chase_due_date)} />
           <Metric label="Status" value={quote.status} />
           {profits.amounts && <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
