@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
+import SourceFilter from '@/app/components/SourceFilter'
 import { cleanOutcome, noFurtherContact } from '@/lib/relationship'
 import {
   canManageInternalCompanies,
@@ -82,6 +83,7 @@ export default function CompaniesPage() {
   const [relationshipFilter, setRelationshipFilter] =
     useState<RelationshipFilter>('all')
   const [dncFilter, setDncFilter] = useState<DncFilter>('all')
+  const [sourceFilter, setSourceFilter] = useState('')
   const [selectedIndustries, setSelectedIndustries] = useState<string[]>([])
   const [selectedLocations, setSelectedLocations] = useState<string[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -136,6 +138,14 @@ export default function CompaniesPage() {
     const cleanedSearch = searchTerm.trim().toLowerCase()
 
     return companies.filter((company) => {
+      const matchesSource =
+        !sourceFilter ||
+        getString(company.raw, ['lead_source', 'source']).toLowerCase() === sourceFilter ||
+        company.contacts.some(
+          (contact) => getString(contact, ['contact_source', 'source']).toLowerCase() === sourceFilter,
+        )
+      if (!matchesSource) return false
+
       const relationshipStatus = getRelationshipStatus(company)
       const industry = getCompanyIndustry(company.raw)
       const location = getCompanyLocation(company.raw)
@@ -224,6 +234,7 @@ export default function CompaniesPage() {
     searchTerm,
     relationshipFilter,
     dncFilter,
+    sourceFilter,
     selectedIndustries,
     selectedLocations,
   ])
@@ -359,6 +370,7 @@ export default function CompaniesPage() {
     setSearchTerm('')
     setRelationshipFilter('all')
     setDncFilter('all')
+    setSourceFilter('')
     setSelectedIndustries([])
     setSelectedLocations([])
     setMessage('')
@@ -607,7 +619,7 @@ export default function CompaniesPage() {
             </button>
           </div>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+          <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_14rem_10rem_10rem_11rem_11rem]">
             <label className="block">
               <span className="text-xs font-black uppercase tracking-wide text-stone-500">
                 Search
@@ -664,6 +676,8 @@ export default function CompaniesPage() {
               </select>
             </label>
 
+            <SourceFilter value={sourceFilter} onChange={setSourceFilter} />
+
             <MultiSelectDropdown
               label="Industry"
               emptyLabel="All industries"
@@ -689,6 +703,12 @@ export default function CompaniesPage() {
               onChange={setSelectedLocations}
             />
           </div>
+
+          {sourceFilter && (
+            <p className="mt-3 text-sm text-stone-600">
+              This filter checks the company’s lead source and the source of each linked contact.
+            </p>
+          )}
 
           <div className="mt-5 flex flex-wrap gap-2">
             <CountPill

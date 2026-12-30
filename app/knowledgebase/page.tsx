@@ -99,11 +99,12 @@ const sections: GuideSection[] = [
     id: 'companies',
     title: '5. Companies and contacts',
     summary: 'Maintain the account record and relationship history.',
-    keywords: 'companies contacts edit filters location website domain activity details dnc',
+    keywords: 'companies contacts edit filters source prospecting location website domain activity details dnc',
     content: (
       <>
         <p><LinkText href="/companies">Companies</LinkText> is the master account list. Search and filter by relationship, DNC, industry and location, including Unknown.</p>
         <GuideList items={[
+          'Choose Prospecting under Source in Contacts to find people added through prospecting. In Companies, the same filter matches the company’s lead source or any linked contact’s source.',
           'Open a company to see contacts, campaign history, opportunities, tasks and the activity timeline.',
           'Use “Add contact” on an open company record to create a linked decision-maker. The addition is recorded in recent activity.',
           'Add Lead checks a contact email against existing contacts before saving it to the standard contact email field.',

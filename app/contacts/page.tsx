@@ -8,12 +8,14 @@ import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
+import SourceFilter from '@/app/components/SourceFilter'
 import MarketingPreference from '@/app/campaigns/MarketingPreference'
 import { recordStaffOptOut } from '@/app/campaigns/preferences'
 import { screenTargets } from '@/app/campaigns/screen'
 
 type Contact = {
   id: string
+  contact_source: string | null
   first_name: string | null
   last_name: string | null
   role: string | null
@@ -32,6 +34,7 @@ type Contact = {
 
 type RawContact = {
   id: string
+  contact_source: string | null
   first_name: string | null
   last_name: string | null
   role: string | null
@@ -89,6 +92,7 @@ function ContactsContent() {
   const [errorMessage, setErrorMessage] = useState('')
   const [search, setSearch] = useState(searchParams.get('company') ?? '')
   const [sizeBand, setSizeBand] = useState('')
+  const [sourceFilter, setSourceFilter] = useState('')
   const [showDnc, setShowDnc] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
 
@@ -100,6 +104,8 @@ function ContactsContent() {
     const searchValue = search.toLowerCase().trim()
 
     return contacts.filter((contact) => {
+      if (sourceFilter && contact.contact_source?.trim().toLowerCase() !== sourceFilter) return false
+
       const fullName = `${contact.first_name ?? ''} ${contact.last_name ?? ''}`
 
       const searchable = [
@@ -119,7 +125,7 @@ function ContactsContent() {
 
       return matchesSearch && matchesSize && matchesDnc
     })
-  }, [contacts, search, sizeBand, showDnc])
+  }, [contacts, search, sizeBand, sourceFilter, showDnc])
 
   const dncCount = useMemo(() => {
     return contacts.filter((contact) => contact.dnc).length
@@ -142,6 +148,7 @@ function ContactsContent() {
       .select(
         `
         id,
+        contact_source,
         first_name,
         last_name,
         role,
@@ -176,6 +183,7 @@ function ContactsContent() {
 
       return {
         id: contact.id,
+        contact_source: contact.contact_source,
         first_name: contact.first_name,
         last_name: contact.last_name,
         role: contact.role,
@@ -333,7 +341,7 @@ function ContactsContent() {
             </Link>
           </div>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-[1.5fr_0.8fr_0.7fr]">
+          <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-[1.5fr_0.8fr_0.8fr_0.7fr]">
             <label className="block">
               <span className="text-xs font-black uppercase tracking-wide text-stone-500">
                 Search
@@ -366,6 +374,8 @@ function ContactsContent() {
                 <option value="unknown">Unknown</option>
               </select>
             </label>
+
+            <SourceFilter value={sourceFilter} onChange={setSourceFilter} />
 
             <label className="flex items-end gap-3 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-bold">
               <input
