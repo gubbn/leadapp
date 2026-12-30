@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import { isRoleAddress, isValidEmail } from '@/lib/marketingImportHelpers'
 import AppHeader from '@/app/components/AppHeader'
+import DailyLeadReport from './DailyLeadReport'
 import { cleanOutcome, noFurtherContact, outcomeLabel } from '@/lib/relationship'
 
 type CompanyRow = {
@@ -536,6 +537,8 @@ export default function ReportsPage() {
                 </div>
               </div>
             </section>
+
+            <DailyLeadReport />
 
             <div className="grid gap-4 md:grid-cols-4">
               <SummaryCard label="Total companies" value={companies.length} />

@@ -233,7 +233,7 @@ const sections: GuideSection[] = [
     id: 'playbook',
     title: '10. Marketing playbook and reporting',
     summary: 'Compare monthly results with the six-month targets.',
-    keywords: 'playbook strategy monthly weekly scorecard reports kpi targets',
+    keywords: 'playbook strategy monthly weekly daily leads #ben scorecard reports kpi targets',
     content: (
       <>
         <p>The <LinkText href="/playbook">Marketing Playbook</LinkText> contains the six-month strategy, monthly actions and weekly checklist. Use the <LinkText href="/scorecard">monthly sales scorecard</LinkText> to record results, review conversion rates and plan changes.</p>
@@ -243,6 +243,7 @@ const sections: GuideSection[] = [
           'Target accounts, qualified opportunities and signed clients are filled automatically from the current live company records. These Live CRM fields are read-only snapshots rather than manually entered monthly figures.',
           'The Named targets card shows the current total number of companies in the CRM automatically.',
           'Use Reports to review funnel movement and marketing performance.',
+          'Daily leads added counts companies currently tagged #ben by their original creation date in UK time. Use Previous 7 days to review earlier dates.',
           'The This Week report runs Monday to Sunday and automatically counts companies, contacts, qualification changes, opportunities, campaign targets, completed tasks, logged activities, completed health checks, issued proposals and wins.',
           'Weekly figures depend on dates recorded in the CRM. Complete tasks rather than deleting them, issue proposals through the proposal workflow, and log calls, emails and meetings so the report reflects the work completed.',
           'Investigate weak stages: poor lead quality, slow follow-up, weak meeting conversion or proposals without decisions.',
