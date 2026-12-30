@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import type { MonthOutreach } from '@/lib/teamContacts'
+import BenCompanyCount from './BenCompanyCount'
 import PeopleContacted, { ContactDetails } from './PeopleContacted'
 import { monthlyTargets, teamFields, teamMetrics, type Metrics } from './strategy'
 import type { StrategyPeriod } from './StrategyPeriod'
@@ -21,7 +22,7 @@ export default function TeamActivity(props: Props) {
 }
 
 function MonthlyActivity({ period, metrics, disabled, status, onChange, onSave }: Props) {
-  const { month, counts, leadStatus } = period
+  const { month } = period
   const [selected, setSelected] = useState<keyof MonthOutreach | null>(null)
   const panelId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -33,7 +34,6 @@ function MonthlyActivity({ period, metrics, disabled, status, onChange, onSave }
     ['Ben · follow-ups', metrics.benFollowUps],
     ['Maya · conversations', metrics.mayaConversations],
   ].filter(([, value]) => typeof value === 'number')
-  const benCount = counts[month.key] ?? (leadStatus === 'loading' ? '…' : '—')
 
   function outreachButton(key: keyof MonthOutreach, label: string) {
     const active = selected === key && !!outreach
@@ -110,10 +110,7 @@ function MonthlyActivity({ period, metrics, disabled, status, onChange, onSave }
             <span className="mr-14 w-20">{input('benDays', 'Planned active days', String(targets.benDays ?? '—'), targets.weekdays)}</span>
           </label>
           {field('benResearched', 'Businesses researched', targets.benResearched)}
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 py-2 pr-14 text-emerald-800">
-            <p>#ben companies added <span className="text-[10px] uppercase">Live CRM</span></p>
-            <strong className="pr-2 tabular-nums">{benCount}</strong>
-          </div>
+          <BenCompanyCount period={period} month={month} />
           {field('benDrafts', 'Introductions drafted')}
           {field('benBooked', 'Meetings booked')}
           {field('benHeld', 'Meetings held')}

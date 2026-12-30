@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { isTeamField, metricKey, teamMetrics } from '@/app/playbook/strategy'
 import { PeriodPicker, PlanProgress, useStrategyPeriod } from '@/app/playbook/StrategyPeriod'
+import BenCompanyCount from '@/app/playbook/BenCompanyCount'
 import TeamActivity from '@/app/playbook/TeamActivity'
 import { supabase } from '@/lib/supabaseClient'
 import {
@@ -221,6 +222,41 @@ export default function ScorecardWorkspace() {
           </div>
         ) : null}
 
+        <section className="mb-6 overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
+          <div className="border-b border-stone-100 p-5 md:p-7">
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">{period.label}</p>
+            <h2 className="mt-2 text-2xl font-black text-stone-950">Progress by month</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500">
+                <tr>{['Month', 'Maya posts', 'Ben researched', '#ben added', 'First contacts', 'Follow-ups', 'Conversations', 'Checks', 'Proposals', 'Contract value'].map(label => (
+                  <th key={label} className="px-4 py-3">{label}</th>
+                ))}</tr>
+              </thead>
+              <tbody>
+                {playbookMonths.map((item) => {
+                  const row = teamMetrics(state[metricKey(item.key)]?.metrics ?? {}, period.outreach[item.key])
+                  return (
+                    <tr key={item.key} className="border-t border-stone-100">
+                      <td className="px-4 py-4 font-black text-stone-900">{item.label}</td>
+                      <MetricCell value={row.mayaPosts} />
+                      <MetricCell value={row.benResearched} />
+                      <td className="px-2 py-2"><BenCompanyCount period={period} month={item} compact /></td>
+                      <MetricCell value={row.contacts} />
+                      <MetricCell value={row.followUps} />
+                      <MetricCell value={row.conversations} />
+                      <MetricCell value={row.checks} />
+                      <MetricCell value={row.proposals} />
+                      <MetricCell value={row.contractValue} currency />
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <PeriodPicker period={period} />
         <TeamActivity period={period} metrics={metrics} disabled={locked}
           status={status} onChange={changeMetric} onSave={saveMetrics} />
@@ -283,41 +319,6 @@ export default function ScorecardWorkspace() {
               </div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {funnel.map((item) => <div key={item.label} className="rounded-2xl bg-stone-50 p-4"><p className="text-xs font-bold leading-5 text-stone-500">{item.label}</p><p className="mt-2 text-3xl font-black text-stone-950">{item.value === null ? '—' : `${item.value}%`}</p></div>)}
-              </div>
-            </section>
-
-            <section className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
-              <div className="border-b border-stone-100 p-5 md:p-7">
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">{period.label}</p>
-                <h2 className="mt-2 text-2xl font-black text-stone-950">Progress by month</h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-left text-sm">
-                  <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500">
-                    <tr>{['Month', 'Maya posts', 'Ben researched', '#ben added', 'First contacts', 'Follow-ups', 'Conversations', 'Checks', 'Proposals', 'Contract value'].map(label => (
-                      <th key={label} className="px-4 py-3">{label}</th>
-                    ))}</tr>
-                  </thead>
-                  <tbody>
-                    {playbookMonths.map((item) => {
-                      const row = teamMetrics(state[metricKey(item.key)]?.metrics ?? {}, period.outreach[item.key])
-                      return (
-                        <tr key={item.key} className="border-t border-stone-100">
-                          <td className="px-4 py-4 font-black text-stone-900">{item.label}</td>
-                          <MetricCell value={row.mayaPosts} />
-                          <MetricCell value={row.benResearched} />
-                          <MetricCell value={period.counts[item.key]} />
-                          <MetricCell value={row.contacts} />
-                          <MetricCell value={row.followUps} />
-                          <MetricCell value={row.conversations} />
-                          <MetricCell value={row.checks} />
-                          <MetricCell value={row.proposals} />
-                          <MetricCell value={row.contractValue} currency />
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
               </div>
             </section>
           </div>

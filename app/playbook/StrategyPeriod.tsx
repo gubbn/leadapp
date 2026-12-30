@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { loadMonthlyBenLeads } from '@/lib/dailyLeads'
 import { loadBenOutreach, type OutreachByMonth } from '@/lib/teamContacts'
@@ -39,6 +39,14 @@ export function useStrategyPeriod() {
     return () => controller.abort()
   }, [months, planKey, revision, today])
 
+  // A company may have been added or retagged since the plan loaded.
+  const updateLeadCount = useCallback((key: string, count: number) => {
+    setResult(current => {
+      if (current?.plan !== planKey || !current.counts || current.counts[key] === count) return current
+      return { ...current, counts: { ...current.counts, [key]: count } }
+    })
+  }, [planKey])
+
   function select(plan: PlanKey, key: string) {
     const url = new URL(window.location.href)
     url.searchParams.set('plan', plan)
@@ -52,7 +60,7 @@ export function useStrategyPeriod() {
     months.filter(item => item.key >= '2026-12' && item.key <= today).map(item => [item.key, null]),
   )
   return {
-    ...period, select, today, counts: counts ?? {}, outreach,
+    ...period, select, today, counts: counts ?? {}, updateLeadCount, outreach,
     loadingContacts: contacts === undefined,
     refreshContacts: () => { setContactResult(undefined); setContactRevision(value => value + 1) },
     query: `?plan=${planKey}&month=${month.key}`,

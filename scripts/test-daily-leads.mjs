@@ -14,7 +14,7 @@ for (const name of ['companyTags', 'crm', 'quoteActions', 'todayActions', 'warra
   new Function('exports', 'require', outputText)(exports, id => modules[id])
   modules['./' + name] = exports
 }
-const { loadDailyLeads, loadMonthlyBenLeads } = modules['./dailyLeads']
+const { loadDailyLeads, loadMonthlyBenLeads, loadBenCompaniesForMonth } = modules['./dailyLeads']
 const company = (created_at, ...tags) => ({ id: created_at, created_at, tags })
 
 function report(end, rows, failSecondPage = false) {
@@ -33,7 +33,7 @@ function report(end, rows, failSecondPage = false) {
       return Response.json(page, { headers: { 'content-range': start + '-' + (start + page.length - 1) + '/' + matches.length } })
     } },
   })
-  const load = Array.isArray(end) ? loadMonthlyBenLeads : loadDailyLeads
+  const load = Array.isArray(end) ? loadMonthlyBenLeads : end.length === 7 ? loadBenCompaniesForMonth : loadDailyLeads
   return load(client, end, new AbortController().signal)
 }
 
@@ -50,6 +50,25 @@ test('the strategy counts the same companies as daily leads across UK month boun
   })
   assert.deepEqual(await report([], rows), {})
   assert.equal((await report('2027-04-01', rows)).at(-1).leads[0].id, rows[1].id)
+  assert.deepEqual((await report('2027-04', rows)).map(lead => lead.id), [rows[1].id])
+  assert.deepEqual((await report('2027-05', rows)).map(lead => lead.id), [rows[3].id])
+  assert.deepEqual(await report('2027-06', rows), [])
+})
+
+test('monthly company details match the Scorecard total and show newest first across year end', async () => {
+  const rows = [
+    company('2026-11-30T23:59:59Z', '#ben'),
+    { ...company('2026-12-01T00:00:00Z', '#BEN', 'ben'), id: 'a', company_name: ' Example ', location: 'York' },
+    company('2026-12-12T12:00:00Z', '#benjamin', '#ben-test'),
+    { ...company('2026-12-31T23:59:59Z', '#ben'), id: 'b', company_name: null, location: null },
+    company('2027-01-01T00:00:00Z', '#ben'),
+  ]
+  const leads = await report('2026-12', rows)
+  assert.equal(leads.length, (await report(['2026-12'], rows))['2026-12'])
+  assert.deepEqual(leads, [
+    { id: 'b', name: 'Unnamed company', location: null, createdAt: '2026-12-31T23:59:59Z' },
+    { id: 'a', name: 'Example', location: 'York', createdAt: '2026-12-01T00:00:00Z' },
+  ])
 })
 
 test('counts each matching company once by UK creation date across the spring clock change', async () => {
@@ -91,4 +110,7 @@ test('includes later pages and never returns partial figures on a failed page', 
   assert.equal(day.count, 501)
   assert.deepEqual(day.leads.map(lead => lead.id), rows.map(row => row.id))
   await assert.rejects(report('2026-08-07', rows, true), { message: 'Unavailable' })
+  const month = await report('2026-08', rows)
+  assert.deepEqual(month.map(lead => lead.id), rows.map(row => row.id).reverse())
+  await assert.rejects(report('2026-08', rows, true), { message: 'Unavailable' })
 })
