@@ -1,5 +1,8 @@
+import { useId, useRef, useState } from 'react'
 import Link from 'next/link'
-import PeopleContacted from './PeopleContacted'
+import { ChevronDown } from 'lucide-react'
+import type { MonthOutreach } from '@/lib/teamContacts'
+import PeopleContacted, { ContactDetails } from './PeopleContacted'
 import { monthlyTargets, teamFields, teamMetrics, type Metrics } from './strategy'
 import type { StrategyPeriod } from './StrategyPeriod'
 
@@ -12,9 +15,16 @@ type Props = {
   onSave: () => void
 }
 
-export default function TeamActivity({ period, metrics, disabled, status, onChange, onSave }: Props) {
+export default function TeamActivity(props: Props) {
+  const key = props.period.month.key
+  return key < '2026-12' ? null : <MonthlyActivity key={key} {...props} />
+}
+
+function MonthlyActivity({ period, metrics, disabled, status, onChange, onSave }: Props) {
   const { month, counts, leadStatus } = period
-  if (month.key < '2026-12') return null
+  const [selected, setSelected] = useState<keyof MonthOutreach | null>(null)
+  const panelId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   const targets = monthlyTargets(month.key, metrics)
   const outreach = period.outreach[month.key]
   const totals = teamMetrics(metrics, outreach)
@@ -24,6 +34,22 @@ export default function TeamActivity({ period, metrics, disabled, status, onChan
     ['Maya · conversations', metrics.mayaConversations],
   ].filter(([, value]) => typeof value === 'number')
   const benCount = counts[month.key] ?? (leadStatus === 'loading' ? '…' : '—')
+
+  function outreachButton(key: keyof MonthOutreach, label: string) {
+    const active = selected === key && !!outreach
+    const count = outreach?.[key] ?? (outreach === null && period.loadingContacts ? '…' : '—')
+    return (
+      <button type="button" disabled={!outreach} ref={active ? trigger : null}
+        aria-expanded={active} aria-controls={panelId} aria-label={`Ben · ${label} · ${count} in ${month.label}`}
+        onClick={() => setSelected(active ? null : key)}
+        onKeyDown={event => { if (active && event.key === 'Escape') setSelected(null) }}
+        className="group flex flex-wrap items-center justify-end gap-1 rounded-xl bg-emerald-50 px-1 py-2 font-black text-emerald-800 tabular-nums enabled:hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700 aria-expanded:bg-emerald-900 aria-expanded:text-white aria-expanded:enabled:hover:bg-emerald-800 sm:gap-2 sm:px-2">
+        <span className="hidden text-[10px] uppercase sm:inline">Live CRM</span>
+        <span className="underline-offset-2 group-enabled:underline">{count}</span>
+        {outreach && <ChevronDown aria-hidden="true" className="size-4 group-aria-expanded:rotate-180" />}
+      </button>
+    )
+  }
 
   function input(key: string, label: string, placeholder = '—', max?: number) {
     return (
@@ -95,7 +121,7 @@ export default function TeamActivity({ period, metrics, disabled, status, onChan
         </div>
       </div>
 
-      {month.key <= period.today && <PeopleContacted key={month.key} month={month.key} label={month.label}
+      {month.key <= period.today && <PeopleContacted month={month.key} label={month.label}
         onRefresh={period.refreshContacts} />}
       <h3 className="mt-5 text-base font-black">Team activity</h3>
       <p className="mt-1 text-sm leading-6 text-stone-600">
@@ -114,16 +140,20 @@ export default function TeamActivity({ period, metrics, disabled, status, onChan
           <div key={field.key} className="contents">
             <span className="text-left wrap-anywhere">{field.label}</span>
             {input(field.key, `Other · ${field.label}`)}
-            {field.key === 'conversations' ? input('benConversations', 'Ben · Meaningful conversations') : (
-              <output aria-label={`Ben · ${field.label}`}
-                className="rounded-xl bg-emerald-50 px-2 py-2 font-black text-emerald-800 tabular-nums">
-                <span className="mr-2 hidden text-[10px] uppercase sm:inline">Live CRM</span>
-                {outreach?.[field.key] ?? (outreach === null && period.loadingContacts ? '…' : '—')}
-              </output>
-            )}
+            {field.key === 'conversations' ? input('benConversations', 'Ben · Meaningful conversations')
+              : outreachButton(field.key, field.label)}
             <span className="text-base font-black tabular-nums text-stone-950">{totals[field.key] === '' ? '—' : totals[field.key]}</span>
           </div>
         ))}
+      </div>
+      <div id={panelId}>
+        {selected && outreach && (
+          <div className="mt-3 overflow-hidden rounded-xl border border-emerald-200 text-sm">
+            <ContactDetails key={selected} month={month.key} label={month.label} selection={selected}
+              expectedCount={outreach[selected]} onRefresh={period.refreshContacts}
+              onClose={() => { trigger.current?.focus(); setSelected(null) }} />
+          </div>
+        )}
       </div>
       {previous.length > 0 && (
         <details className="mt-3 text-xs leading-5 text-stone-500">

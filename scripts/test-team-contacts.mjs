@@ -95,6 +95,65 @@ test('preserves unnamed contacts and paginates without duplicating a person on t
   await assert.rejects(load(rows, 'Ben', true), { message: 'Unavailable' })
 })
 
+// Supply the monthly activity in database order and the earlier activity as contact IDs only.
+function loadOutreach(selection, rows, priorIds, failHistory = false) {
+  const client = createClient('https://fixture.invalid', 'fixture', {
+    auth: { persistSession: false },
+    global: { fetch: async input => {
+      const { pathname, searchParams: query } = new URL(input)
+      assert.equal(pathname, '/rest/v1/crm_activities')
+      assert.equal(query.get('contact_agent'), 'eq.Ben')
+      assert.equal(query.get('activity_type'), 'in.(email,call,meeting)')
+      const start = Number(query.get('offset'))
+      let results = rows
+      if (query.get('select') === 'contact_id') {
+        assert.equal(query.get('order'), 'id.asc')
+        assert.deepEqual(query.getAll('occurred_at'), ['lt.2027-04-01 00:00:00 Europe/London'])
+        const ids = query.get('contact_id').slice(4, -1).split(',')
+        assert.ok(ids.length <= 100 && ids.every(id => rows.some(row => row.contact_id === id)))
+        if (failHistory) return Response.json({ message: 'Unavailable' }, { status: 403 })
+        results = priorIds.filter(id => ids.includes(id)).map(contact_id => ({ contact_id }))
+      } else {
+        assert.equal(query.get('contact_id'), 'not.is.null')
+        assert.equal(query.get('order'), 'occurred_at.desc,created_at.desc,id.desc')
+        assert.deepEqual(query.getAll('occurred_at'), [
+          'gte.2027-04-01 00:00:00 Europe/London', 'lt.2027-05-01 00:00:00 Europe/London', 'lte.now',
+        ])
+      }
+      const page = results.slice(start, start + Number(query.get('limit')))
+      return Response.json(page, { headers: { 'content-range': '*/' + results.length } })
+    } },
+  })
+  return loadContactedPeople(client, '2027-04', selection, new AbortController().signal)
+}
+
+test('Ben’s detail lists split first contacts from all later interactions, including previous months', async () => {
+  const rows = [
+    { ...activity('e', 'new'), activity_type: 'meeting' },
+    { ...activity('d', 'prior'), activity_type: 'call' },
+    activity('c', 'other'),
+    { ...activity('b', 'new'), activity_type: 'call' },
+    { ...activity('a', 'new'), occurred_at: '2027-03-31T23:15:00Z' },
+  ]
+  const firsts = await loadOutreach('contacts', rows, ['prior'])
+  const follows = await loadOutreach('followUps', rows, ['prior'])
+  assert.deepEqual(firsts.map(person => person.id), ['other', 'new'])
+  assert.deepEqual(firsts.flatMap(person => person.activities.map(a => a.id)), ['c', 'a'])
+  assert.deepEqual(follows.map(person => person.id), ['new', 'prior'])
+  assert.deepEqual(follows.map(person => person.activities.map(a => a.id)), [['e', 'b'], ['d']])
+  assert.equal(follows[0].email, 'new@example.invalid')
+  assert.deepEqual(await loadOutreach('contacts', [], [], true), [])
+  await assert.rejects(loadOutreach('contacts', rows, [], true), { message: 'Unavailable' })
+})
+
+test('classifies across activity pages, batches of people and pages of earlier history', async () => {
+  const rows = Array.from({ length: 500 }, (_, i) => activity('e' + i, 'p' + i))
+  rows.push(activity('original', 'p0'))
+  const priorIds = [...Array(500).fill('p1'), 'p2', 'p499']
+  const follows = await loadOutreach('followUps', rows, priorIds)
+  assert.deepEqual(follows.flatMap(person => person.activities.map(a => a.id)), ['e0', 'e1', 'e2', 'e499'])
+})
+
 test('shows UK local dates and recorded times without inventing a time for date-only entries', () => {
   assert.equal(formatContactTime('2027-03-31T23:15:00+00:00'), '1 Apr 2027 · 00:15')
   assert.equal(formatContactTime('2027-04-02T00:00:00Z'), '2 Apr 2027')

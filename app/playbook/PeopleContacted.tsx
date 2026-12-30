@@ -1,19 +1,17 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import { supabase } from '@/lib/supabaseClient'
-import { formatContactTime, loadContactedPeople, type ContactAgent, type ContactedPerson } from '@/lib/teamContacts'
+import { formatContactTime, loadContactedPeople, type ContactAgent, type ContactedPerson, type ContactSelection } from '@/lib/teamContacts'
 
 const channels: Record<string, string> = { email: 'Email sent', call: 'Call completed', meeting: 'Meeting held' }
 
 export default function PeopleContacted({ month, label, onRefresh }: { month: string; label: string; onRefresh: () => void }) {
   const [counts, setCounts] = useState<Record<string, number> | null>()
   const [selected, setSelected] = useState<ContactAgent | null>(null)
-  const [people, setPeople] = useState<ContactedPerson[] | null>()
   const [revision, setRevision] = useState(0)
   const trigger = useRef<HTMLButtonElement>(null)
   const panelId = useId()
-  const ready = !!counts
 
   useEffect(() => {
     const controller = new AbortController()
@@ -28,30 +26,20 @@ export default function PeopleContacted({ month, label, onRefresh }: { month: st
     return () => controller.abort()
   }, [month, revision])
 
-  useEffect(() => {
-    if (!selected || !ready) return
-    const controller = new AbortController()
-    const { signal } = controller
-    loadContactedPeople(supabase, month, selected, signal).then(result => {
-      if (signal.aborted) return
-      setPeople(result)
-      // Activity may have been logged since the initial count loaded.
-      setCounts(current => current && { ...current, [selected]: result.length })
-    }, () => { if (!signal.aborted) setPeople(null) })
-    return () => controller.abort()
-  }, [month, selected, ready])
+  const updateCount = useCallback((count: number) => {
+    // Activity may have been logged since the initial count loaded.
+    if (selected) setCounts(current => current && { ...current, [selected]: count })
+  }, [selected])
 
   function refresh() {
     onRefresh()
     setCounts(undefined)
-    setPeople(undefined)
     setRevision(value => value + 1)
   }
 
   function close() {
     trigger.current?.focus()
     setSelected(null)
-    setPeople(undefined)
   }
 
   return (
@@ -67,7 +55,7 @@ export default function PeopleContacted({ month, label, onRefresh }: { month: st
               <button key={agent} type="button" ref={active ? trigger : null}
                 aria-expanded={active} aria-controls={panelId}
                 aria-label={`${agent} · ${count} ${count === 1 ? 'person' : 'people'} contacted in ${label}`}
-                onClick={() => { setPeople(undefined); setSelected(active ? null : agent) }}
+                onClick={() => setSelected(active ? null : agent)}
                 className="group inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 tabular-nums hover:border-emerald-500 focus-visible:outline-2 focus-visible:outline-emerald-700 aria-expanded:bg-emerald-900 aria-expanded:text-white">
                 {agent === 'Maya' ? 'Maya history' : agent} · {count}
                 <ChevronDown aria-hidden="true" className="h-4 w-4 group-aria-expanded:rotate-180" />
@@ -81,24 +69,71 @@ export default function PeopleContacted({ month, label, onRefresh }: { month: st
       </div>
       <div id={panelId}>
         {selected && counts && (
-          <section aria-labelledby={panelId + '-title'} onKeyDown={event => { if (event.key === 'Escape') close() }}>
-            <div className="flex items-center justify-between gap-4 border-b border-stone-100 px-4 py-3">
-              <div>
-                <h3 id={panelId + '-title'} className="font-black text-stone-950">People contacted by {selected} · {label}</h3>
-                <p className="mt-1 text-xs text-stone-600">Most recent first · UK dates and times where recorded</p>
-              </div>
-              <button type="button" className="py-2 text-xs font-bold text-stone-600 hover:underline" onClick={close}>Close</button>
-            </div>
-            {people === undefined ? <p role="status" className="p-4">Loading activity…</p>
-              : people === null ? <p role="alert" className="p-4 text-red-700">
-                Could not load contact activity. <button type="button" onClick={refresh} className="font-bold underline">Try again</button>
-              </p>
-                : !people.length ? <p className="p-4 text-stone-600">No contacts recorded for {selected} in {label}.</p>
-                  : <ContactList people={people} />}
-          </section>
+          <ContactDetails key={selected} selection={selected} month={month} label={label}
+            onCount={updateCount} onClose={close} onRefresh={refresh} />
         )}
       </div>
     </div>
+  )
+}
+
+type DetailProps = {
+  selection: ContactSelection
+  month: string
+  label: string
+  expectedCount?: number
+  onCount?: (count: number) => void
+  onClose: () => void
+  onRefresh: () => void
+}
+
+export function ContactDetails({ selection, month, label, expectedCount, onCount, onClose, onRefresh }: DetailProps) {
+  const [people, setPeople] = useState<ContactedPerson[] | null>()
+  const titleId = useId()
+  const metric = selection === 'contacts' ? 'first contacts' : selection === 'followUps' ? 'follow-ups' : null
+  const total = people?.reduce((sum, person) => sum + person.activities.length, 0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    loadContactedPeople(supabase, month, selection, signal).then(result => {
+      if (signal.aborted) return
+      setPeople(result)
+      onCount?.(result.length)
+    }, () => { if (!signal.aborted) setPeople(null) })
+    return () => controller.abort()
+  }, [month, selection, onCount])
+
+  return (
+    <section aria-labelledby={titleId} onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
+      <div className="flex items-center justify-between gap-4 border-b border-stone-100 px-4 py-3">
+        <div>
+          <h3 id={titleId} className="font-black text-stone-950">
+            {metric ? `Ben’s ${metric}` : `People contacted by ${selection}`} · {label}
+          </h3>
+          <p className="mt-1 text-xs text-stone-600">
+            {selection === 'followUps' && people && (
+              <strong>{total} {total === 1 ? 'follow-up' : 'follow-ups'} with {people.length} {people.length === 1 ? 'person' : 'people'} · </strong>
+            )}
+            Most recent first · UK dates and times where recorded
+          </p>
+        </div>
+        <button type="button" className="py-2 text-xs font-bold text-stone-600 hover:underline" onClick={onClose}>Close</button>
+      </div>
+      {expectedCount !== undefined && total !== undefined && expectedCount !== total && (
+        <p role="status" className="bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          This list differs from the Scorecard total.{' '}
+          <button type="button" className="font-bold underline" onClick={onRefresh}>Refresh contacts</button>
+        </p>
+      )}
+      {people === undefined ? <p role="status" className="p-4">Loading activity…</p>
+        : people === null ? <p role="alert" className="p-4 text-red-700">
+          Could not load contact activity. <button type="button" onClick={onRefresh} className="font-bold underline">Try again</button>
+        </p>
+          : !people.length ? <p className="p-4 text-stone-600">
+            {metric ? `No ${metric} recorded for Ben in ${label}.` : `No contacts recorded for ${selection} in ${label}.`}
+          </p> : <ContactList people={people} />}
+    </section>
   )
 }
 
