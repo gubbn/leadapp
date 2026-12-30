@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { isTeamField, metricKey, teamMetrics } from '@/app/playbook/strategy'
-import { PeriodPicker, PlanProgress, useStrategyPeriod } from '@/app/playbook/StrategyPeriod'
+import { PeriodPicker, PlanProgress, useStrategyPeriod, type StrategyPeriod } from '@/app/playbook/StrategyPeriod'
 import BenCompanyCount from '@/app/playbook/BenCompanyCount'
+import { ContactDetails } from '@/app/playbook/PeopleContacted'
 import TeamActivity from '@/app/playbook/TeamActivity'
 import { supabase } from '@/lib/supabaseClient'
 import {
@@ -243,8 +245,8 @@ export default function ScorecardWorkspace() {
                       <MetricCell value={row.mayaPosts} />
                       <MetricCell value={row.benResearched} />
                       <td className="px-2 py-2"><BenCompanyCount period={period} month={item} compact /></td>
-                      <MetricCell value={row.contacts} />
-                      <MetricCell value={row.followUps} />
+                      <OutreachCell period={period} month={item} metric="contacts" total={row.contacts} />
+                      <OutreachCell period={period} month={item} metric="followUps" total={row.followUps} />
                       <MetricCell value={row.conversations} />
                       <MetricCell value={row.checks} />
                       <MetricCell value={row.proposals} />
@@ -383,6 +385,69 @@ function StatusPill({ value, target }: { value: number; target: number }) {
 
 function MetricCell({ value, currency = false }: { value: MetricValue | undefined; currency?: boolean }) {
   return <td className="px-4 py-4 font-bold text-stone-600">{value === '' || value === undefined ? '—' : currency ? formatCurrency(Number(value)) : Number(value).toLocaleString('en-GB')}</td>
+}
+
+function OutreachCell({ period, month, metric, total }: {
+  period: StrategyPeriod
+  month: StrategyPeriod['month']
+  metric: 'contacts' | 'followUps'
+  total: MetricValue
+}) {
+  const [open, setOpen] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const label = metric === 'contacts' ? 'First contacts' : 'Follow-ups'
+  const title = `${label} · ${month.label}`
+  const ben = period.outreach[month.key]?.[metric]
+
+  useEffect(() => {
+    if (open) dialog.current?.showModal()
+  }, [open])
+
+  function close() {
+    dialog.current?.close()
+  }
+
+  return (
+    <td className="px-2 py-2">
+      <button type="button" disabled={total === ''} aria-haspopup="dialog"
+        aria-label={`${title} · ${total === '' ? 'unavailable' : total}`} onClick={() => setOpen(true)}
+        className="group flex items-center gap-1 rounded-xl px-2 py-2 font-black text-emerald-800 tabular-nums enabled:hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:text-stone-600">
+        <span className="underline-offset-2 group-enabled:underline">{total === '' ? '—' : total.toLocaleString('en-GB')}</span>
+        <ChevronRight aria-hidden="true" className="size-4 group-disabled:invisible" />
+      </button>
+      {open && (
+        <dialog ref={dialog} onClose={() => setOpen(false)} aria-label={title}
+          className="m-auto w-[min(54rem,94vw)] rounded-2xl bg-white text-left text-sm font-normal text-stone-950 shadow-xl backdrop:bg-black/40">
+          {total !== '' && ben !== undefined ? (
+            <>
+              <div className="bg-emerald-50 px-4 py-3 text-emerald-950">
+                <p className="font-bold tabular-nums">
+                  Team total {total.toLocaleString('en-GB')} · Ben {ben.toLocaleString('en-GB')} · Other {(total - ben).toLocaleString('en-GB')}
+                </p>
+                {total > ben && <p className="mt-1 text-xs">Other is entered manually, so only Ben’s activity has names and dates.</p>}
+              </div>
+              <ContactDetails selection={metric} month={month.key} label={month.label} expectedCount={ben}
+                onClose={close} onRefresh={period.refreshContacts} />
+            </>
+          ) : (
+            <div className="p-5">
+              <div className="mb-3 flex items-center justify-between gap-4">
+                <h2 className="font-black">{title}</h2>
+                <button type="button" className="py-2 font-bold text-stone-600 hover:underline" onClick={close}>Close</button>
+              </div>
+              {total !== '' ? (
+                <p>Manual total {total.toLocaleString('en-GB')}. The Scorecard stores no names or dates for manual entries.</p>
+              ) : period.loadingContacts ? <p role="status">Refreshing contacts…</p> : (
+                <p role="alert">Could not refresh contacts.{' '}
+                  <button type="button" className="font-bold underline" onClick={period.refreshContacts}>Try again</button>
+                </p>
+              )}
+            </div>
+          )}
+        </dialog>
+      )}
+    </td>
+  )
 }
 
 function ProgressBar({ value }: { value: number }) {
