@@ -127,7 +127,7 @@ const sections: GuideSection[] = [
           'Compass updates the selected person and their linked company together. Each shows separate last-contact dates for Ben and Maya. A later date already recorded stays in place. Other people at the company keep their own dates.',
           'Check the company activity timeline. Repeat entries for the same person, agent, channel and UK day appear once. If a save fails, check the company link and date before retrying.',
           'The HQ mail worker can sync Ben’s verified Sent Items for the matching recipients, including copied contacts. Research, adding a prospect, drafting, approving and queuing a message do not count as contact.',
-          'For Maya, log direct contact only when you can confirm the recipient. Her current publishing workflow does not supply individual delivery receipts. A public post, approved newsletter or campaign list alone cannot establish that someone was contacted.',
+          'Maya handles marketing. Record her content and enquiries in the Monthly plan. A post, newsletter or campaign list cannot establish that Ben contacted someone.',
         ]} />
         <h3>Automatic website rule</h3>
         <p>
@@ -246,16 +246,18 @@ const sections: GuideSection[] = [
     id: 'playbook',
     title: '10. Marketing playbook and reporting',
     summary: 'Plan Maya’s content and Ben’s prospecting, then review monthly sales results.',
-    keywords: 'playbook strategy monthly plan weekly daily leads #ben Maya and Ben HQ scorecard reports kpi targets people contacted',
+    keywords: 'playbook strategy monthly plan weekly daily leads #ben Maya and Ben HQ scorecard reports kpi targets people contacted first contacts follow-ups outreach',
     content: (
       <>
         <p>Choose a plan and month in the <LinkText href="/playbook#monthly-plan">Monthly plan</LinkText> or <LinkText href="/scorecard">Scorecard</LinkText>. The original August 2026–January 2027 plan and the 2027 plan share January’s tasks and figures. Save changes before leaving the page.</p>
         <GuideList items={[
           'From December 2026, record Maya’s and Ben’s confirmed work from HQ. The 2027 calendar plans 100 regular posts on each company page and one blog, newsletter and networking pack each month. Record drafts separately from published or delivered work.',
           'Ben’s research target is 20 businesses per active day. Set the pilot days in December. In 2027 Compass defaults to weekdays excluding England and Wales bank holidays. Adjust planned days for time off.',
-          'Under People contacted this month, select Ben’s or Maya’s number to see who they contacted, when and how. Each person appears once, with their recorded activities listed newest first in UK time. Select a company to open its record or Refresh contacts to include new activity.',
-          'Enter completed outreach once. Existing values appear under Other. Move any activity you attribute to Maya or Ben out of Other. For a conversation that both worked on, credit the original source.',
-          'First contacts and follow-ups combine Ben with Other. Meaningful conversations include Maya, Ben and Other. Record these results separately because a contact date alone cannot tell you whether a conversation happened.',
+          'Compass automatically counts Ben’s first confirmed email, completed call or held meeting with each person. Every later recorded interaction by Ben with that person is a follow-up, even in a different month or plan. A second person at the same company has their own first contact.',
+          'For example, Ben emails Sam in December and calls twice on different days in January. December gets one first contact. January gets two follow-ups and one person contacted. Drafts, research and future appointments do not count.',
+          'Under People contacted this month, select Ben’s number to see each person and their activity in UK time. Select a company to open its record. Refresh contacts updates both the list and the automatic totals.',
+          'Enter only other staff’s outreach under Other. Record meaningful conversations manually. Saved manual figures for Ben’s outreach and Maya’s conversations remain available for reference and are excluded from team totals.',
+          'Maya’s results cover marketing content and enquiries. Her work does not affect Ben’s first contacts or follow-ups.',
           'Save activity and scorecard together. Both pages use the same monthly figures. Tick off monthly actions and review the weekly checklist each Friday.',
           'Target accounts, qualified opportunities and signed clients are current CRM totals across all months. Tagged companies are already included in the account total.',
           'In Reports, Daily leads added counts companies currently tagged #ben by their original creation date in UK time. Select a day to see company names and times, then select a company to open its record. Use Previous 7 days to review earlier dates.',

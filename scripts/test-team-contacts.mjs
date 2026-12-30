@@ -10,7 +10,30 @@ const { outputText } = ts.transpileModule(source, {
 })
 const api = {}
 new Function('exports', outputText)(api)
-const { loadContactedPeople, formatContactTime } = api
+const { loadContactedPeople, formatContactTime, loadBenOutreach } = api
+
+test('reads the whole plan once and only fills missing months with zero after success', async () => {
+  let requests = 0
+  const client = createClient('https://fixture.invalid', 'fixture', {
+    auth: { persistSession: false },
+    global: { fetch: async (input, options) => {
+      requests++
+      assert.equal(new URL(input).pathname, '/rest/v1/rpc/ben_outreach_counts')
+      assert.deepEqual(JSON.parse(options.body), { p_from: '2026-12-01', p_through: '2027-01-01' })
+      if (requests > 1) return Response.json({ message: 'Unavailable' }, { status: 403 })
+      return Response.json([{ month_key: '2027-01', first_contacts: '3', follow_ups: '5' }])
+    } },
+  })
+  const signal = new AbortController().signal
+  const months = ['2026-12', '2027-01']
+  assert.deepEqual(await loadBenOutreach(client, [], signal), {})
+  assert.deepEqual(await loadBenOutreach(client, months, signal), {
+    '2026-12': { contacts: 0, followUps: 0 },
+    '2027-01': { contacts: 3, followUps: 5 },
+  })
+  assert.equal(requests, 1)
+  await assert.rejects(loadBenOutreach(client, months, signal), { message: 'Unavailable' })
+})
 
 function activity(id, contactId, agent = 'Ben') {
   return {

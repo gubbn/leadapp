@@ -148,7 +148,7 @@ export default function ScorecardWorkspace() {
   const selectedMetricKey = metricKey(month.key)
   const selectedReviewKey = reviewKey(month.key)
   const metrics = state[selectedMetricKey]?.metrics ?? {}
-  const team = teamMetrics(metrics)
+  const team = teamMetrics(metrics, period.outreach[month.key])
   const saving = savingKeys.has(selectedMetricKey)
   const locked = loading || !loaded || saving
   const status = loading ? 'Loading scorecard…' : !loaded ? 'Scorecard unavailable' : saving ? 'Saving…' : metricStatus[selectedMetricKey]
@@ -293,11 +293,28 @@ export default function ScorecardWorkspace() {
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-left text-sm">
-                  <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500"><tr><th className="px-5 py-3">Month</th><th className="px-4 py-3">Maya posts</th><th className="px-4 py-3">Ben researched</th><th className="px-4 py-3">#ben added</th><th className="px-4 py-3">Contacts</th><th className="px-4 py-3">Conversations</th><th className="px-4 py-3">Checks</th><th className="px-4 py-3">Proposals</th><th className="px-4 py-3">Contract value</th></tr></thead>
+                  <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500">
+                    <tr>{['Month', 'Maya posts', 'Ben researched', '#ben added', 'First contacts', 'Follow-ups', 'Conversations', 'Checks', 'Proposals', 'Contract value'].map(label => (
+                      <th key={label} className="px-4 py-3">{label}</th>
+                    ))}</tr>
+                  </thead>
                   <tbody>
                     {playbookMonths.map((item) => {
-                      const row: Record<string, MetricValue> = teamMetrics(state[metricKey(item.key)]?.metrics ?? {})
-                      return <tr key={item.key} className="border-t border-stone-100"><td className="px-5 py-4 font-black text-stone-900">{item.label}</td><MetricCell value={row.mayaPosts} /><MetricCell value={row.benResearched} /><MetricCell value={period.counts[item.key]} /><MetricCell value={row.contacts} /><MetricCell value={row.conversations} /><MetricCell value={row.checks} /><MetricCell value={row.proposals} /><MetricCell value={row.contractValue} currency /></tr>
+                      const row = teamMetrics(state[metricKey(item.key)]?.metrics ?? {}, period.outreach[item.key])
+                      return (
+                        <tr key={item.key} className="border-t border-stone-100">
+                          <td className="px-4 py-4 font-black text-stone-900">{item.label}</td>
+                          <MetricCell value={row.mayaPosts} />
+                          <MetricCell value={row.benResearched} />
+                          <MetricCell value={period.counts[item.key]} />
+                          <MetricCell value={row.contacts} />
+                          <MetricCell value={row.followUps} />
+                          <MetricCell value={row.conversations} />
+                          <MetricCell value={row.checks} />
+                          <MetricCell value={row.proposals} />
+                          <MetricCell value={row.contractValue} currency />
+                        </tr>
+                      )
                     })}
                   </tbody>
                 </table>

@@ -188,7 +188,7 @@ export default function PlaybookWorkspace() {
   const noteStateKey = noteKey(month.key)
   const metricsStateKey = metricKey(month.key)
   const metrics = state[metricsStateKey]?.metrics ?? {}
-  const team = teamMetrics(metrics)
+  const team = teamMetrics(metrics, period.outreach[month.key])
   const saving = savingKeys.has(metricsStateKey)
   const locked = loading || !loaded || saving
   const status = loading ? 'Loading scorecard…' : !loaded ? 'Scorecard unavailable' : saving ? 'Saving…' : metricStatus[metricsStateKey]

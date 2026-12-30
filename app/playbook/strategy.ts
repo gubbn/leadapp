@@ -1,4 +1,5 @@
 import { plans, type PlanKey } from './data'
+import type { MonthOutreach, OutreachByMonth } from '@/lib/teamContacts'
 
 export type Metrics = Record<string, number | ''>
 
@@ -59,30 +60,34 @@ export function sumRecorded(values: (number | '' | undefined)[]) {
   return recorded.length ? recorded.reduce((sum, value) => sum + value, 0) : ''
 }
 
-export function teamMetrics(metrics: Metrics): Metrics {
+// null marks a tracked month whose activity couldn't be read. Months outside
+// the tracking period keep their manual totals. Never add old agent entries
+// to a CRM count, or persist these calculated values into the scorecard.
+export function teamMetrics(metrics: Metrics, outreach?: MonthOutreach | null): Metrics {
   return {
     ...metrics,
-    contacts: sumRecorded([metrics.contacts, metrics.benContacts]),
-    followUps: sumRecorded([metrics.followUps, metrics.benFollowUps]),
-    conversations: sumRecorded([metrics.conversations, metrics.mayaConversations, metrics.benConversations]),
+    contacts: outreach === null ? '' : sumRecorded([metrics.contacts, outreach?.contacts]),
+    followUps: outreach === null ? '' : sumRecorded([metrics.followUps, outreach?.followUps]),
+    conversations: sumRecorded([metrics.conversations, metrics.benConversations]),
     mayaPosts: sumRecorded([metrics.mayaLinkedIn, metrics.mayaFacebook]),
   }
 }
 
 export const teamFields = [
-  { key: 'contacts', label: 'First contacts sent', ben: 'benContacts' },
-  { key: 'followUps', label: 'Follow-ups made', ben: 'benFollowUps' },
-  { key: 'conversations', label: 'Meaningful conversations', ben: 'benConversations', maya: 'mayaConversations' },
+  { key: 'contacts', label: 'First contacts' },
+  { key: 'followUps', label: 'Follow-ups' },
+  { key: 'conversations', label: 'Meaningful conversations' },
 ] as const
 
 export function isTeamField(month: string, key: string) {
   return month >= '2026-12' && teamFields.some(field => field.key === key)
 }
 
-export function planProgress(months: { key: string }[], state: Record<string, { metrics?: Metrics }>, counts: Record<string, number>) {
+export function planProgress(months: { key: string }[], state: Record<string, { metrics?: Metrics }>, counts: Record<string, number>, outreach: OutreachByMonth) {
+  const missingOutreach = months.some(({ key }) => outreach[key] === null)
   const rows = months.map(({ key }) => {
     const metrics = state[metricKey(key)]?.metrics ?? {}
-    return { metrics: teamMetrics(metrics), targets: monthlyTargets(key, metrics), leads: counts[key] }
+    return { metrics: teamMetrics(metrics, outreach[key]), targets: monthlyTargets(key, metrics), leads: counts[key] }
   })
   const measures = [
     ['mayaPosts', 'Maya · regular posts'],
@@ -102,6 +107,9 @@ export function planProgress(months: { key: string }[], state: Record<string, { 
     { label: '#ben companies added', value: sumRecorded(rows.map(row => row.leads)) },
     { label: 'Maya · enquiries', value: sumRecorded(rows.map(row => row.metrics.mayaEnquiries)) },
     { label: 'Ben · meetings held', value: sumRecorded(rows.map(row => row.metrics.benHeld)) },
-    ...teamFields.map(({ key, label }) => ({ label, value: sumRecorded(rows.map(row => row.metrics[key])) })),
+    ...teamFields.map(({ key, label }) => ({
+      label,
+      value: missingOutreach && key !== 'conversations' ? '' : sumRecorded(rows.map(row => row.metrics[key])),
+    })),
   ]
 }

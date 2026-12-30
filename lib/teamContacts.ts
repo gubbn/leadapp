@@ -1,6 +1,36 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type ContactAgent = 'Maya' | 'Ben'
+export type MonthOutreach = { contacts: number; followUps: number }
+export type OutreachByMonth = Record<string, MonthOutreach | null>
+
+type OutreachRow = {
+  month_key: string
+  first_contacts: number
+  follow_ups: number
+}
+
+export async function loadBenOutreach(client: SupabaseClient, months: string[], signal: AbortSignal): Promise<OutreachByMonth> {
+  if (!months.length) return {}
+  const { data, error } = await client.rpc('ben_outreach_counts', {
+    p_from: months[0] + '-01',
+    p_through: months[months.length - 1] + '-01',
+  }).abortSignal(signal)
+  if (error) throw error
+
+  // Only a successful read means a missing month had zero activity.
+  const result: Record<string, MonthOutreach> = {}
+  for (const month of months) {
+    result[month] = { contacts: 0, followUps: 0 }
+  }
+  for (const row of data as OutreachRow[]) {
+    if (result[row.month_key]) result[row.month_key] = {
+      contacts: Number(row.first_contacts),
+      followUps: Number(row.follow_ups),
+    }
+  }
+  return result
+}
 
 type Activity = {
   id: string

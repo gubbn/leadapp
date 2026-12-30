@@ -6,7 +6,7 @@ import { formatContactTime, loadContactedPeople, type ContactAgent, type Contact
 
 const channels: Record<string, string> = { email: 'Email sent', call: 'Call completed', meeting: 'Meeting held' }
 
-export default function PeopleContacted({ month, label }: { month: string; label: string }) {
+export default function PeopleContacted({ month, label, onRefresh }: { month: string; label: string; onRefresh: () => void }) {
   const [counts, setCounts] = useState<Record<string, number> | null>()
   const [selected, setSelected] = useState<ContactAgent | null>(null)
   const [people, setPeople] = useState<ContactedPerson[] | null>()
@@ -42,6 +42,7 @@ export default function PeopleContacted({ month, label }: { month: string; label
   }, [month, selected, ready])
 
   function refresh() {
+    onRefresh()
     setCounts(undefined)
     setPeople(undefined)
     setRevision(value => value + 1)
@@ -58,8 +59,9 @@ export default function PeopleContacted({ month, label }: { month: string; label
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-emerald-50 px-4 py-3 font-bold text-emerald-900">
         {counts ? <>
           <span>People contacted this month</span>
-          {(['Maya', 'Ben'] as const).map(agent => {
+          {(['Ben', 'Maya'] as const).map(agent => {
             const count = counts[agent] ?? 0
+            if (agent === 'Maya' && !count) return null
             const active = selected === agent
             return (
               <button key={agent} type="button" ref={active ? trigger : null}
@@ -67,7 +69,7 @@ export default function PeopleContacted({ month, label }: { month: string; label
                 aria-label={`${agent} · ${count} ${count === 1 ? 'person' : 'people'} contacted in ${label}`}
                 onClick={() => { setPeople(undefined); setSelected(active ? null : agent) }}
                 className="group inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 tabular-nums hover:border-emerald-500 focus-visible:outline-2 focus-visible:outline-emerald-700 aria-expanded:bg-emerald-900 aria-expanded:text-white">
-                {agent} · {count}
+                {agent === 'Maya' ? 'Maya history' : agent} · {count}
                 <ChevronDown aria-hidden="true" className="h-4 w-4 group-aria-expanded:rotate-180" />
               </button>
             )

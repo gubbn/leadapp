@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { loadMonthlyBenLeads } from '@/lib/dailyLeads'
+import { loadBenOutreach, type OutreachByMonth } from '@/lib/teamContacts'
 import { supabase } from '@/lib/supabaseClient'
 import { warrantyToday as londonDate } from '@/lib/warrantyImportHelpers'
 import { plans, type PlanKey } from './data'
@@ -13,6 +14,19 @@ export function useStrategyPeriod() {
   const { planKey, months, month } = period
   const [result, setResult] = useState<{ plan: PlanKey; counts: Record<string, number> | null }>()
   const [revision, setRevision] = useState(0)
+  const [contactRevision, setContactRevision] = useState(0)
+  const [contactResult, setContactResult] = useState<{ plan: PlanKey; through: string; data: OutreachByMonth | null }>()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const keys = months.map(item => item.key).filter(key => key >= '2026-12' && key <= today)
+    loadBenOutreach(supabase, keys, signal).then(
+      data => { if (!signal.aborted) setContactResult({ plan: planKey, through: today, data }) },
+      () => { if (!signal.aborted) setContactResult({ plan: planKey, through: today, data: null }) },
+    )
+    return () => controller.abort()
+  }, [months, planKey, contactRevision, today])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -33,8 +47,14 @@ export function useStrategyPeriod() {
   }
 
   const counts = result?.plan === planKey ? result.counts : undefined
+  const contacts = contactResult?.plan === planKey && contactResult.through === today ? contactResult.data : undefined
+  const outreach: OutreachByMonth = contacts ?? Object.fromEntries(
+    months.filter(item => item.key >= '2026-12' && item.key <= today).map(item => [item.key, null]),
+  )
   return {
-    ...period, select, today, counts: counts ?? {},
+    ...period, select, today, counts: counts ?? {}, outreach,
+    loadingContacts: contacts === undefined,
+    refreshContacts: () => { setContactResult(undefined); setContactRevision(value => value + 1) },
     query: `?plan=${planKey}&month=${month.key}`,
     leadStatus: counts === null ? 'error' : counts === undefined ? 'loading' : 'ready',
     retry: () => { setResult(undefined); setRevision(previous => previous + 1) },
@@ -78,7 +98,7 @@ export function PeriodPicker({ period, completed }: { period: StrategyPeriod; co
 }
 
 export function PlanProgress({ period, state }: { period: StrategyPeriod; state: Record<string, { metrics?: Metrics }> }) {
-  const progress = planProgress(period.months, state, period.counts)
+  const progress = planProgress(period.months, state, period.counts, period.outreach)
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
       <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Plan totals</p>

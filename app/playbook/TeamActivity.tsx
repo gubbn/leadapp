@@ -16,7 +16,13 @@ export default function TeamActivity({ period, metrics, disabled, status, onChan
   const { month, counts, leadStatus } = period
   if (month.key < '2026-12') return null
   const targets = monthlyTargets(month.key, metrics)
-  const totals = teamMetrics(metrics)
+  const outreach = period.outreach[month.key]
+  const totals = teamMetrics(metrics, outreach)
+  const previous = [
+    ['Ben · first contacts', metrics.benContacts],
+    ['Ben · follow-ups', metrics.benFollowUps],
+    ['Maya · conversations', metrics.mayaConversations],
+  ].filter(([, value]) => typeof value === 'number')
   const benCount = counts[month.key] ?? (leadStatus === 'loading' ? '…' : '—')
 
   function input(key: string, label: string, placeholder = '—', max?: number) {
@@ -49,7 +55,7 @@ export default function TeamActivity({ period, metrics, disabled, status, onChan
           <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">{month.label}</p>
           <h2 className="mt-1 text-2xl font-black">Maya and Ben</h2>
         </div>
-        <p className="max-w-xl text-sm text-stone-600">Enter confirmed HQ figures for this month. Compass fills in #ben additions from company records.</p>
+        <p className="max-w-xl text-sm text-stone-600">Enter confirmed marketing and research figures. Compass counts Ben’s new companies, first contacts and follow-ups automatically.</p>
       </div>
 
       <div className="mt-5 grid gap-4 text-sm font-bold text-stone-700 md:grid-cols-2">
@@ -89,21 +95,42 @@ export default function TeamActivity({ period, metrics, disabled, status, onChan
         </div>
       </div>
 
-      {month.key <= period.today && <PeopleContacted key={month.key} month={month.key} label={month.label} />}
+      {month.key <= period.today && <PeopleContacted key={month.key} month={month.key} label={month.label}
+        onRefresh={period.refreshContacts} />}
       <h3 className="mt-5 text-base font-black">Team activity</h3>
-      <p className="mt-1 text-sm leading-6 text-stone-600">Count each action once. Credit conversations to the original source, even after a handover. Previous entries appear under Other. Subtract any figures you move to Maya or Ben.</p>
-      <div className="mt-3 grid grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))] items-center gap-2 text-right text-xs font-bold text-stone-600 sm:gap-x-5 sm:text-sm">
-        <span className="text-left">Activity</span><span>Other</span><span>Ben</span><span>Maya</span><span>Team</span>
+      <p className="mt-1 text-sm leading-6 text-stone-600">
+        Ben’s first email, completed call or held meeting with each person counts once. Later activity with that person counts as follow-ups, even in a new month.
+        Enter everyone else’s outreach under Other and record meaningful conversations manually.
+      </p>
+      {outreach === null && !period.loadingContacts && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-red-700">
+          Ben’s outreach and the affected team totals are unavailable.{' '}
+          <button type="button" className="underline" onClick={period.refreshContacts}>Retry</button>
+        </p>
+      )}
+      <div className="mt-3 grid grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] items-center gap-2 text-right text-xs font-bold text-stone-600 sm:gap-x-5 sm:text-sm">
+        <span className="text-left">Activity</span><span>Other</span><span>Ben</span><span>Team</span>
         {teamFields.map(field => (
           <div key={field.key} className="contents">
             <span className="text-left wrap-anywhere">{field.label}</span>
             {input(field.key, `Other · ${field.label}`)}
-            {input(field.ben, `Ben · ${field.label}`)}
-            {'maya' in field ? input(field.maya, `Maya · ${field.label}`) : <span className="pr-2 text-stone-400">—</span>}
+            {field.key === 'conversations' ? input('benConversations', 'Ben · Meaningful conversations') : (
+              <output aria-label={`Ben · ${field.label}`}
+                className="rounded-xl bg-emerald-50 px-2 py-2 font-black text-emerald-800 tabular-nums">
+                <span className="mr-2 hidden text-[10px] uppercase sm:inline">Live CRM</span>
+                {outreach?.[field.key] ?? (outreach === null && period.loadingContacts ? '…' : '—')}
+              </output>
+            )}
             <span className="text-base font-black tabular-nums text-stone-950">{totals[field.key] === '' ? '—' : totals[field.key]}</span>
           </div>
         ))}
       </div>
+      {previous.length > 0 && (
+        <details className="mt-3 text-xs leading-5 text-stone-500">
+          <summary className="cursor-pointer font-bold">Previous manual figures · excluded from team totals</summary>
+          {previous.map(([label, value]) => <p key={label}>{label} · {value}</p>)}
+        </details>
+      )}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
         <p role="status" className="text-xs font-bold text-stone-500">{status || 'Shared with the monthly scorecard'}</p>
         <button type="button" disabled={disabled} onClick={onSave}
