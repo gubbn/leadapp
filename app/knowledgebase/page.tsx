@@ -99,7 +99,7 @@ const sections: GuideSection[] = [
     id: 'companies',
     title: '5. Companies and contacts',
     summary: 'Maintain the account record and relationship history.',
-    keywords: 'companies contacts edit filters source prospecting location website domain activity details dnc',
+    keywords: 'companies contacts edit filters source prospecting location website domain activity details dnc last contact date sync Ben and Maya HQ email call meeting',
     content: (
       <>
         <p><LinkText href="/companies">Companies</LinkText> is the master account list. Search and filter by relationship, DNC, industry and location, including Unknown.</p>
@@ -115,6 +115,19 @@ const sections: GuideSection[] = [
           'Location Categories lists each known village, town or city once and provides the full UK county and administrative-area list.',
           'Assigning a county to a location updates every company sharing that village, town or city. This avoids categorising the same place repeatedly.',
           'Contacts should contain the real decision-maker name, role, email and telephone where possible.',
+        ]} />
+        <h3>Log contact by Ben or Maya</h3>
+        <p>
+          Find the person in <LinkText href="/contacts">Contacts</LinkText> or open their company and go to Contacts.
+          Ben’s newly added prospects can be inactive, so look on the company record if a person is missing from the active list.
+        </p>
+        <Workflow steps={['Select Log Ben or Maya contact', 'Choose Ben or Maya', 'Choose email sent, call completed or meeting held', 'Check the UK date', 'Save to both records']} />
+        <GuideList items={[
+          'This records a past interaction. It sends no message, leaves marketing preferences unchanged and keeps inactive contacts inactive.',
+          'Compass updates the selected person and their linked company together. Each shows separate last-contact dates for Ben and Maya. A later date already recorded stays in place. Other people at the company keep their own dates.',
+          'Check the company activity timeline. Repeat entries for the same person, agent, channel and UK day appear once. If a save fails, check the company link and date before retrying.',
+          'The HQ mail worker can sync Ben’s verified Sent Items for the matching recipients, including copied contacts. Research, adding a prospect, drafting, approving and queuing a message do not count as contact.',
+          'For Maya, log direct contact only when you can confirm the recipient. Her current publishing workflow does not supply individual delivery receipts. A public post, approved newsletter or campaign list alone cannot establish that someone was contacted.',
         ]} />
         <h3>Automatic website rule</h3>
         <p>
@@ -232,22 +245,24 @@ const sections: GuideSection[] = [
   {
     id: 'playbook',
     title: '10. Marketing playbook and reporting',
-    summary: 'Compare monthly results with the six-month targets.',
-    keywords: 'playbook strategy monthly weekly daily leads #ben scorecard reports kpi targets',
+    summary: 'Plan Maya’s content and Ben’s prospecting, then review monthly sales results.',
+    keywords: 'playbook strategy monthly plan weekly daily leads #ben Maya and Ben HQ scorecard reports kpi targets people contacted',
     content: (
       <>
-        <p>The <LinkText href="/playbook">Marketing Playbook</LinkText> contains the six-month strategy, monthly actions and weekly checklist. Use the <LinkText href="/scorecard">monthly sales scorecard</LinkText> to record results, review conversion rates and plan changes.</p>
+        <p>Choose a plan and month in the <LinkText href="/playbook#monthly-plan">Monthly plan</LinkText> or <LinkText href="/scorecard">Scorecard</LinkText>. The original August 2026–January 2027 plan and the 2027 plan share January’s tasks and figures. Save changes before leaving the page.</p>
         <GuideList items={[
-          'Complete weekly actions rather than treating the Playbook as reference material only.',
-          'Record monthly leads, qualified opportunities, meetings, proposals, wins and revenue.',
-          'Target accounts, qualified opportunities and signed clients are filled automatically from the current live company records. These Live CRM fields are read-only snapshots rather than manually entered monthly figures.',
-          'The Named targets card shows the current total number of companies in the CRM automatically.',
-          'Use Reports to review funnel movement and marketing performance.',
-          'Daily leads added counts companies currently tagged #ben by their original creation date in UK time. Use Previous 7 days to review earlier dates.',
+          'From December 2026, record Maya’s and Ben’s confirmed work from HQ. The 2027 calendar plans 100 regular posts on each company page and one blog, newsletter and networking pack each month. Record drafts separately from published or delivered work.',
+          'Ben’s research target is 20 businesses per active day. Set the pilot days in December. In 2027 Compass defaults to weekdays excluding England and Wales bank holidays. Adjust planned days for time off.',
+          'People contacted this month counts each person once for each agent. For example, two emails and a call from Ben to the same person count as one person reached. Select Refresh contacts after logging a new interaction.',
+          'Enter completed outreach once. Existing values appear under Other. Move any activity you attribute to Maya or Ben out of Other. For a conversation that both worked on, credit the original source.',
+          'First contacts and follow-ups combine Ben with Other. Meaningful conversations include Maya, Ben and Other. Record these results separately because a contact date alone cannot tell you whether a conversation happened.',
+          'Save activity and scorecard together. Both pages use the same monthly figures. Tick off monthly actions and review the weekly checklist each Friday.',
+          'Target accounts, qualified opportunities and signed clients are current CRM totals across all months. Tagged companies are already included in the account total.',
+          'In Reports, Daily leads added counts companies currently tagged #ben by their original creation date in UK time. Select a day to see company names and times, then select a company to open its record. Use Previous 7 days to review earlier dates.',
           'The This Week report runs Monday to Sunday and automatically counts companies, contacts, qualification changes, opportunities, campaign targets, completed tasks, logged activities, completed health checks, issued proposals and wins.',
           'Weekly figures depend on dates recorded in the CRM. Complete tasks rather than deleting them, issue proposals through the proposal workflow, and log calls, emails and meetings so the report reflects the work completed.',
           'Investigate weak stages: poor lead quality, slow follow-up, weak meeting conversion or proposals without decisions.',
-          'The six-month objective is 10–15 signed clients and sufficient revenue capacity to fund accounts and marketing support.',
+          'The August–January objective is 5–8 signed clients, with a stretch goal of 10–15.',
         ]} />
       </>
     ),

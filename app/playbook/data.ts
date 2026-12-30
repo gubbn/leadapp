@@ -8,7 +8,7 @@ export type PlaybookMonth = {
   tasks: string[]
 }
 
-export const playbookMonths: PlaybookMonth[] = [
+export const originalMonths: PlaybookMonth[] = [
   {
     key: '2026-08',
     label: 'August 2026',
@@ -107,6 +107,8 @@ export const playbookMonths: PlaybookMonth[] = [
       'Thank and reconnect with referral partners.',
       'Clean every open CRM record.',
       'Prepare January switching-provider content.',
+      'Review Maya’s January posts, newsletter, blog and networking pack in HQ.',
+      'Review Ben’s research queue and compare approved companies with the #ben report.',
     ],
   },
   {
@@ -127,45 +129,92 @@ export const playbookMonths: PlaybookMonth[] = [
       'Complete at least six health checks.',
       'Request decisions or firm next dates on all proposals.',
       'Complete the six-month review and next-quarter plan.',
+      'Review Maya’s phishing article and newsletter. Rehearse the networking talk and give Ben the approved summary.',
+      'Ask Ben to identify suitable offices and prepare introductions about how staff report suspicious emails.',
     ],
   },
 ]
 
+// Keep January and every existing task index shared with the original plan.
+// Compass stores progress by month and task position.
+const calendar: [string, string, string][] = [
+  ['Microsoft 365 costs', 'licences that still renew after people leave', 'Ask finance leads who checks licence usage before renewal.'],
+  ['Better helpdesk requests', 'the details that help resolve a support ticket', 'Ask office managers how staff report faults and track repeat issues.'],
+  ['The people behind IT support', 'what happens when someone asks for help', 'Find teams that need a named person to coordinate support.'],
+  ['Backups and recovery', 'how to check that a file can actually be restored', 'Ask operations managers which systems they would restore first.'],
+  ['Devices and networks', 'when a device needs replacing and when a repair will do', 'Look for office moves, planned upgrades and ageing equipment.'],
+  ['Cloud services', 'who can access shared files when teams work remotely', 'Ask team leads how they manage access across locations.'],
+  ['IT planning for directors', 'how to budget for service continuity', 'Invite directors planning next year’s spend to review their IT priorities.'],
+  ['Starters, leavers and access', 'a practical handover between HR and IT', 'Ask HR teams how they prepare accounts and remove access.'],
+  ['AI and automation at work', 'a small repeatable task that can be automated safely', 'Ask managers where repetitive work delays customer service.'],
+  ['Careers and skills in IT', 'the skills a good support team needs', 'Identify teams that need cover while they recruit or train staff.'],
+  ['Common IT questions', 'straight answers to customers’ most frequent questions', 'Revisit open enquiries and agree the first follow-up date for January.'],
+]
+
+export const months2027: PlaybookMonth[] = [
+  originalMonths[5],
+  ...calendar.map(([theme, topic, outreach], index) => {
+    const key = `2027-${String(index + 2).padStart(2, '0')}`
+    const label = new Date(key + '-01T12:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    return {
+      key, label, shortLabel: label.slice(0, 3), theme,
+      objective: `Help local businesses understand ${topic}.`,
+      target: 'Review the monthly content, check approved leads and agree next actions with directors.',
+      tasks: [
+        `Maya prepares a blog, newsletter and networking pack on ${topic}.`,
+        'Review each item in HQ and share the approved talking points with Ben.',
+        'Check the scheduled LinkedIn and Facebook posts against the publication record.',
+        `Ben researches suitable offices. ${outreach}`,
+        'Check existing relationships and contact restrictions before approving any introduction.',
+        'Brief directors on agreed meetings, then record the outcome, owner and follow-up date in Compass.',
+        'Compare enquiries, new companies and meetings with sales outcomes. Record one change for next month.',
+      ],
+    }
+  }),
+]
+
+export const plans = {
+  original: { label: 'Aug 2026 – Jan 2027', months: originalMonths },
+  annual: { label: 'Jan – Dec 2027', months: months2027 },
+}
+
+export type PlanKey = keyof typeof plans
+
 export const weeklyCommitments = [
   {
     key: 'research',
-    label: 'Target research',
-    commitment: 'Add 10-15 suitable organisations and two contacts per account.',
+    label: 'Ben · Research review',
+    commitment: 'Review Ben’s shortlist of 20 companies per working day. Approve suitable additions and check #ben in Compass.',
     time: '60 min',
   },
   {
     key: 'outreach',
     label: 'Personal outreach',
-    commitment: 'Send 15-20 relevant, individually written first contacts.',
+    commitment: 'Review Ben’s introductions and send 15–20 relevant first contacts across the team. Count only messages sent.',
     time: '90 min',
   },
   {
     key: 'follow-up',
     label: 'Follow-up and CRM',
-    commitment: 'Complete 15-20 follow-ups; update stage, timing and next action.',
+    commitment: 'Complete 15–20 follow-ups across the team. Check Ben’s meeting briefs and log the next action.',
     time: '60 min',
   },
   {
     key: 'linkedin',
-    label: 'LinkedIn',
-    commitment: 'Publish twice and engage thoughtfully with target contacts.',
+    label: 'Maya · Company pages',
+    commitment: 'Review Maya’s LinkedIn and Facebook posts in HQ, confirm publication and route suitable replies to Ben.',
     time: '60 min',
   },
   {
     key: 'content',
-    label: 'Content asset',
-    commitment: 'Progress the monthly article, checklist, guide or case study.',
+    label: 'Maya · Monthly content',
+    commitment: 'Review the blog, newsletter and networking pack separately. Pass the approved summary to Ben.',
     time: '60 min',
   },
   {
     key: 'scoreboard',
     label: 'Friday scoreboard',
-    commitment: 'Review metrics, stalled opportunities and next week’s priorities.',
+    commitment: 'Reconcile HQ activity with Compass, review stalled opportunities and agree next week’s priorities.',
     time: '30 min',
   },
 ]
@@ -193,23 +242,23 @@ export const strategicTargets = [
 export const strategyPillars = [
   {
     label: 'Who we serve',
-    value: 'Nottinghamshire organisations that need dependable, human IT support.',
-    detail: 'Prioritise businesses where continuity, Microsoft 365 and cyber resilience matter to leadership.',
+    value: 'Local offices with 5–100 IT users within 50 miles of NG22 9RU.',
+    detail: 'Ben checks the working office in Yorkshire, Nottinghamshire, Lincolnshire or Leicestershire and identifies the decision maker.',
   },
   {
     label: 'Lead offer',
     value: 'A free 30-minute IT Resilience Check with a useful written report.',
-    detail: 'Create value first, uncover practical risk and earn the right to continue the conversation.',
+    detail: 'Maya turns the monthly theme into useful posts, a blog, a newsletter and a networking pack.',
   },
   {
-    label: 'Positioning',
-    value: 'Plain-English IT guidance from people who take ownership.',
-    detail: 'Lead with reassurance, responsiveness and business outcomes instead of technical features.',
+    label: 'From interest to a meeting',
+    value: 'Ben reviews enquiries and prepares a personal introduction.',
+    detail: 'Nikki approves each action in HQ. Directors lead discovery and agree the next step with the prospect.',
   },
   {
     label: 'Commercial outcome',
-    value: 'Build a consistent pipeline and win 5-8 managed support clients.',
-    detail: 'The stretch goal is 10-15 clients without sacrificing fit, trust or delivery quality.',
+    value: 'Turn meaningful conversations into checks, proposals and managed support clients.',
+    detail: 'The August–January plan targets 5–8 new clients, with a stretch goal of 10–15.',
   },
 ]
 

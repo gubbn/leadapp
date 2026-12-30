@@ -10,6 +10,7 @@ import ApprovedQuoteBadge from '@/app/components/ApprovedQuoteBadge'
 import Revenue from '@/app/customers/Revenue'
 import CompanyLookupLinks from '@/app/components/CompanyLookupLinks'
 import ContactEmailField from '@/app/components/ContactEmailField'
+import TeamContact, { TeamDates } from '@/app/components/TeamContact'
 import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
 import CompanyNotes from './CompanyNotes'
 import CompanyWarranties from './CompanyWarranties'
@@ -96,7 +97,6 @@ export default function CompanyDetailPage() {
 
   // Existing detail-page loader is intentionally triggered when the route id changes.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/immutability
     loadCompany()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId])
@@ -445,6 +445,8 @@ export default function CompanyDetailPage() {
                   <DetailItem label="Size band" value={getCompanySizeBand(company)} />
                   <DetailItem label="Domain" value={getCompanyDomain(company)} isLink />
                   <DetailItem label="Last contact" value={formatDate(getCompanyLastContactDate(company))} />
+                  <DetailItem label="Last contact by Ben" value={formatDate(getString(company, ['ben_last_contact_date']))} />
+                  <DetailItem label="Last contact by Maya" value={formatDate(getString(company, ['maya_last_contact_date']))} />
                   {customer && <DetailItem label="Contract end" value={formatDate(company.customer_contract_end ?? '')} />}
                   <DetailItem label="Created" value={formatDate(getCompanyCreatedAt(company))} />
                   <DetailItem label="Internal IT team" value={hasInternalItTeamTag(company.tags) ? 'Yes' : 'No'} />
@@ -740,6 +742,7 @@ export default function CompanyDetailPage() {
                       <th className="px-4 py-3">Role</th>
                       <th className="px-4 py-3">Phone</th>
                       <th className="px-4 py-3">Meetings</th>
+                      <th className="px-4 py-3">Last contact</th>
                       <th className="px-4 py-3">Outcome</th>
                       <th className="px-4 py-3">Source</th>
                       <th className="px-4 py-3">Actions</th>
@@ -749,7 +752,7 @@ export default function CompanyDetailPage() {
                   <tbody>
                     {contacts.length === 0 ? (
                       <tr>
-                        <td className="px-4 py-5 text-stone-500" colSpan={8}>
+                        <td className="px-4 py-5 text-stone-500" colSpan={9}>
                           No contacts found for this company.
                         </td>
                       </tr>
@@ -791,6 +794,11 @@ export default function CompanyDetailPage() {
                           </td>
 
                           <td className="px-4 py-3">
+                            {formatDate(getString(contact, ['last_contact_date']))}
+                            <TeamDates ben={getString(contact, ['ben_last_contact_date'])} maya={getString(contact, ['maya_last_contact_date'])} />
+                          </td>
+
+                          <td className="px-4 py-3">
                             {outcomeLabel(getContactOutcome(contact)) || '-'}
                           </td>
 
@@ -810,6 +818,14 @@ export default function CompanyDetailPage() {
                             >
                               Manage
                             </button>
+                            <div className="mt-2">
+                              <TeamContact companyId={company.id} contactId={contact.id}
+                                name={getContactName(contact) || getContactEmail(contact) || 'this contact'}
+                                onSaved={receipt => {
+                                  setSuccessMessage(receipt.logged ? 'Contact recorded for the person and company.' : 'Both records are already up to date.')
+                                  void loadCompany()
+                                }} />
+                            </div>
                           </td>
                         </tr>
                       ))

@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { isTeamField, metricKey, teamMetrics } from '@/app/playbook/strategy'
+import { PeriodPicker, PlanProgress, useStrategyPeriod } from '@/app/playbook/StrategyPeriod'
+import TeamActivity from '@/app/playbook/TeamActivity'
 import { supabase } from '@/lib/supabaseClient'
 import {
   brandGuardrails,
-  playbookMonths,
   scorecardFields,
   strategyPillars,
   strategicTargets,
@@ -38,10 +40,6 @@ function noteKey(month: string) {
   return `month:${month}:next-action`
 }
 
-function metricKey(month: string) {
-  return `month:${month}:scorecard`
-}
-
 function currentWeekKey() {
   const now = new Date()
   const target = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
@@ -52,23 +50,15 @@ function currentWeekKey() {
   return `${target.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
 }
 
-function getInitialMonth() {
-  const now = new Date()
-  const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  return playbookMonths.some((month) => month.key === key)
-    ? key
-    : now < new Date('2026-08-01T00:00:00')
-      ? playbookMonths[0].key
-      : playbookMonths.at(-1)?.key ?? playbookMonths[0].key
-}
-
 export default function PlaybookWorkspace() {
-  const [selectedMonth, setSelectedMonth] = useState(getInitialMonth)
+  const period = useStrategyPeriod()
+  const { month, months: playbookMonths } = period
   const [state, setState] = useState<Record<string, StateValue>>({})
   const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
+  const [metricStatus, setMetricStatus] = useState<Record<string, string>>({})
   const [savingKeys, setSavingKeys] = useState<Set<string>>(new Set())
   const [error, setError] = useState('')
-  const [savedMessage, setSavedMessage] = useState('')
   const [liveMetrics, setLiveMetrics] = useState<LiveMetrics>({
     totalCompanies: 0,
     targets: 0,
@@ -96,6 +86,8 @@ export default function PlaybookWorkspace() {
         nextState[row.state_key] = row.value ?? {}
       }
       setState(nextState)
+      setLoaded(true)
+      setMetricStatus({})
     }
     setLoading(false)
   }, [])
@@ -142,7 +134,6 @@ export default function PlaybookWorkspace() {
     setState((current) => ({ ...current, [key]: value }))
     setSavingKeys((current) => new Set(current).add(key))
     setError('')
-    setSavedMessage('')
 
     const { error: saveError } = await supabase
       .from('marketing_playbook_state')
@@ -162,6 +153,7 @@ export default function PlaybookWorkspace() {
     })
 
     if (saveError) {
+      if (value.metrics) setMetricStatus(current => ({ ...current, [key]: 'Could not save. Try saving again.' }))
       setState((current) => {
         const next = { ...current }
         if (previous) next[key] = previous
@@ -171,10 +163,9 @@ export default function PlaybookWorkspace() {
       setError(saveError.message)
       return
     }
-    setSavedMessage('Progress saved')
+    if (value.metrics) setMetricStatus(current => ({ ...current, [key]: 'Scorecard saved' }))
   }
 
-  const month = playbookMonths.find((item) => item.key === selectedMonth) ?? playbookMonths[0]
   const completedByMonth = useMemo(
     () =>
       Object.fromEntries(
@@ -184,7 +175,7 @@ export default function PlaybookWorkspace() {
             .length,
         ]),
       ),
-    [state],
+    [state, playbookMonths],
   )
   const completedTotal = Object.values(completedByMonth).reduce(
     (sum, value) => sum + value,
@@ -197,6 +188,20 @@ export default function PlaybookWorkspace() {
   const noteStateKey = noteKey(month.key)
   const metricsStateKey = metricKey(month.key)
   const metrics = state[metricsStateKey]?.metrics ?? {}
+  const team = teamMetrics(metrics)
+  const saving = savingKeys.has(metricsStateKey)
+  const locked = loading || !loaded || saving
+  const status = loading ? 'Loading scorecard…' : !loaded ? 'Scorecard unavailable' : saving ? 'Saving…' : metricStatus[metricsStateKey]
+  function changeMetric(key: string, value: number | '') {
+    setMetricStatus(current => ({ ...current, [metricsStateKey]: 'Unsaved scorecard changes' }))
+    setState(current => ({
+      ...current,
+      [metricsStateKey]: { metrics: { ...current[metricsStateKey]?.metrics, [key]: value } },
+    }))
+  }
+  function saveMetrics() {
+    void persist(metricsStateKey, { metrics })
+  }
 
   return (
     <>
@@ -208,14 +213,14 @@ export default function PlaybookWorkspace() {
                 Strategy
               </p>
               <h1 className="mt-5 text-4xl font-black tracking-tight text-stone-950 md:text-5xl">
-                Six-month marketing playbook
+                Marketing playbook
               </h1>
               <p className="mt-5 max-w-2xl text-base leading-7 text-stone-600">
-                Choose a month to see campaign targets, tick off tasks and record the next sales action.
+                Plan Maya’s content and Ben’s prospecting alongside team outreach. Review monthly results and agree the next sales action.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <a href="#monthly-plan" className="rounded-xl bg-stone-950 px-4 py-3 text-sm font-black text-white transition hover:bg-red-600">Open monthly plan</a>
-                <Link href="/scorecard" className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-black text-stone-800 transition hover:border-red-300 hover:text-red-700">Open scorecard</Link>
+                <Link href={'/scorecard' + period.query} className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-black text-stone-800 transition hover:border-red-300 hover:text-red-700">Open scorecard</Link>
               </div>
             </div>
 
@@ -231,14 +236,14 @@ export default function PlaybookWorkspace() {
               </div>
               <ProgressBar value={overallPercent} />
               <p className="mt-4 text-xs leading-5 text-stone-500">
-                The target is 5–8 new clients, with a stretch goal of 10–15.
+                {period.label} · {period.planKey === 'original' ? 'Target 5–8 new clients, stretch 10–15.' : 'Track monthly campaigns, published content and research.'}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="monthly-plan" className="mx-auto max-w-7xl scroll-mt-32 px-4 py-8">
+      <section className="mx-auto max-w-7xl scroll-mt-32 px-4 py-8">
         {error ? (
           <div className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
             <span>{error}</span>
@@ -267,34 +272,10 @@ export default function PlaybookWorkspace() {
           </div>
         </section>
 
-        <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex gap-2 overflow-x-auto">
-            {playbookMonths.map((item) => {
-              const active = item.key === month.key
-              const count = completedByMonth[item.key] ?? 0
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setSelectedMonth(item.key)}
-                  className={`min-w-24 rounded-xl px-4 py-3 text-left transition ${
-                    active
-                      ? 'bg-stone-950 text-white shadow-sm'
-                      : 'bg-stone-50 text-stone-600 hover:bg-red-50 hover:text-red-700'
-                  }`}
-                >
-                  <span className="block text-sm font-black">{item.shortLabel}</span>
-                  <span className={`mt-1 block text-xs ${active ? 'text-stone-300' : 'text-stone-400'}`}>
-                    {count}/{item.tasks.length} done
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-          <div className="flex shrink-0 items-center gap-2 px-2 text-xs font-bold text-stone-400">
-            {loading ? 'Loading progress...' : savingKeys.size ? 'Saving...' : savedMessage || 'All changes saved'}
-          </div>
-        </div>
+        <h2 id="monthly-plan" className="mb-4 scroll-mt-32 text-2xl font-black">Monthly plan</h2>
+        <PeriodPicker period={period} completed={completedByMonth} />
+        <TeamActivity period={period} metrics={metrics} disabled={locked}
+          status={status} onChange={changeMetric} onSave={saveMetrics} />
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="space-y-6">
@@ -392,49 +373,46 @@ export default function PlaybookWorkspace() {
           </div>
 
           <aside className="space-y-6">
+            <PlanProgress period={period} state={state} />
             <div id="scorecard" className="scroll-mt-32">
-            <Scorecard
-              monthLabel={month.label}
-              metrics={metrics}
-              autoMetrics={{
-                targets: liveMetrics.targets,
-                opportunities: liveMetrics.opportunities,
-                wins: liveMetrics.wins,
-              }}
-              disabled={savingKeys.has(metricsStateKey)}
-              onChange={(key, value) =>
-                setState((current) => ({
-                  ...current,
-                  [metricsStateKey]: {
-                    metrics: { ...(current[metricsStateKey]?.metrics ?? {}), [key]: value },
-                  },
-                }))
-              }
-              onSave={() => void persist(metricsStateKey, { metrics })}
-            />
+              <Scorecard
+                monthLabel={month.label}
+                monthKey={month.key}
+                metrics={team}
+                autoMetrics={{
+                  targets: liveMetrics.targets,
+                  opportunities: liveMetrics.opportunities,
+                  wins: liveMetrics.wins,
+                }}
+                disabled={locked}
+                onChange={changeMetric}
+                onSave={saveMetrics}
+              />
             </div>
 
-            <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">
-                Six-month targets
-              </p>
-              <div className="mt-4 space-y-3">
-                {strategicTargets.map((target) => (
-                  <div key={target.label} className="rounded-xl bg-stone-50 p-3">
-                    <p className="text-xs font-bold text-stone-500">{target.label}</p>
-                    <div className="mt-2 flex items-center justify-between text-sm">
-                      <span className="font-black text-stone-800">{target.core} core</span>
-                      <span className="font-black text-red-600">{target.stretch} stretch</span>
+            {period.planKey === 'original' && (
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">
+                  Aug 2026 – Jan 2027 targets
+                </p>
+                <div className="mt-4 space-y-3">
+                  {strategicTargets.map((target) => (
+                    <div key={target.label} className="rounded-xl bg-stone-50 p-3">
+                      <p className="text-xs font-bold text-stone-500">{target.label}</p>
+                      <div className="mt-2 flex items-center justify-between text-sm">
+                        <span className="font-black text-stone-800">{target.core} core</span>
+                        <span className="font-black text-red-600">{target.stretch} stretch</span>
+                      </div>
+                      {target.label === 'Named targets' ? (
+                        <p className="mt-2 text-xs font-black text-emerald-700">
+                          {liveMetrics.totalCompanies} currently in CRM
+                        </p>
+                      ) : null}
                     </div>
-                    {target.label === 'Named targets' ? (
-                      <p className="mt-2 text-xs font-black text-emerald-700">
-                        {liveMetrics.totalCompanies} currently in CRM
-                      </p>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            </section>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <details className="rounded-2xl border border-stone-200 bg-white shadow-sm">
               <summary className="cursor-pointer list-none p-5 [&::-webkit-details-marker]:hidden">
@@ -526,6 +504,7 @@ function WeeklyRhythm({
 }
 
 function Scorecard({
+  monthKey,
   monthLabel,
   metrics,
   autoMetrics,
@@ -533,6 +512,7 @@ function Scorecard({
   onChange,
   onSave,
 }: {
+  monthKey: string
   monthLabel: string
   metrics: Record<string, number | ''>
   autoMetrics: Partial<Record<string, number>>
@@ -555,13 +535,16 @@ function Scorecard({
                 <span className="mt-0.5 block text-[10px] font-black uppercase text-emerald-600">
                   Live CRM
                 </span>
+              ) : isTeamField(monthKey, field.key) ? (
+                <span className="block text-[10px] font-black uppercase text-stone-500">Team total</span>
               ) : null}
             </span>
             <input
               type="number"
               min="0"
               value={autoMetrics[field.key] ?? metrics[field.key] ?? ''}
-              readOnly={field.key in autoMetrics}
+              disabled={disabled}
+              readOnly={field.key in autoMetrics || isTeamField(monthKey, field.key)}
               onChange={(event) =>
                 onChange(field.key, event.target.value === '' ? '' : Number(event.target.value))
               }
@@ -576,7 +559,7 @@ function Scorecard({
         onClick={onSave}
         className="mt-5 w-full rounded-xl bg-stone-950 px-4 py-3 text-sm font-black text-white transition hover:bg-red-600 disabled:opacity-50"
       >
-        {disabled ? 'Saving...' : 'Save scorecard'}
+        Save scorecard
       </button>
     </section>
   )

@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { isTeamField, metricKey, teamMetrics } from '@/app/playbook/strategy'
+import { PeriodPicker, PlanProgress, useStrategyPeriod } from '@/app/playbook/StrategyPeriod'
+import TeamActivity from '@/app/playbook/TeamActivity'
 import { supabase } from '@/lib/supabaseClient'
 import {
-  playbookMonths,
   scorecardFields,
   scorecardTargetsByMonth,
 } from '@/app/playbook/data'
@@ -42,29 +44,18 @@ const EMPTY_LIVE_METRICS: LiveMetrics = {
   openPipelineValue: 0,
 }
 
-function metricKey(month: string) {
-  return `month:${month}:scorecard`
-}
-
 function reviewKey(month: string) {
   return `month:${month}:scorecard-review`
 }
 
-function getInitialMonth() {
-  const now = new Date()
-  const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  return playbookMonths.some((month) => month.key === key)
-    ? key
-    : now < new Date('2026-08-01T00:00:00')
-      ? playbookMonths[0].key
-      : playbookMonths.at(-1)?.key ?? playbookMonths[0].key
-}
-
 export default function ScorecardWorkspace() {
-  const [selectedMonth, setSelectedMonth] = useState(getInitialMonth)
+  const period = useStrategyPeriod()
+  const { month, months: playbookMonths } = period
   const [state, setState] = useState<Record<string, StateValue>>({})
   const [liveMetrics, setLiveMetrics] = useState<LiveMetrics>(EMPTY_LIVE_METRICS)
   const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
+  const [metricStatus, setMetricStatus] = useState<Record<string, string>>({})
   const [savingKeys, setSavingKeys] = useState<Set<string>>(new Set())
   const [error, setError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
@@ -98,6 +89,8 @@ export default function ScorecardWorkspace() {
     const nextState: Record<string, StateValue> = {}
     for (const row of (stateResult.data ?? []) as StateRow[]) nextState[row.state_key] = row.value ?? {}
     setState(nextState)
+    setLoaded(true)
+    setMetricStatus({})
 
     const deals = (dealsResult.data ?? []) as DealSnapshot[]
     const activeDeals = deals.filter((deal) => !['won', 'lost', 'nurture'].includes(deal.stage))
@@ -137,6 +130,7 @@ export default function ScorecardWorkspace() {
     })
 
     if (saveError) {
+      if (value.metrics) setMetricStatus(current => ({ ...current, [key]: 'Could not save. Try saving again.' }))
       setState((current) => {
         const next = { ...current }
         if (previous) next[key] = previous
@@ -147,39 +141,48 @@ export default function ScorecardWorkspace() {
       return
     }
 
+    if (value.metrics) setMetricStatus(current => ({ ...current, [key]: 'Scorecard saved' }))
     setSavedMessage('Scorecard saved')
   }
 
-  const month = playbookMonths.find((item) => item.key === selectedMonth) ?? playbookMonths[0]
   const selectedMetricKey = metricKey(month.key)
   const selectedReviewKey = reviewKey(month.key)
   const metrics = state[selectedMetricKey]?.metrics ?? {}
+  const team = teamMetrics(metrics)
+  const saving = savingKeys.has(selectedMetricKey)
+  const locked = loading || !loaded || saving
+  const status = loading ? 'Loading scorecard…' : !loaded ? 'Scorecard unavailable' : saving ? 'Saving…' : metricStatus[selectedMetricKey]
+  function changeMetric(key: string, value: number | '') {
+    setMetricStatus(current => ({ ...current, [selectedMetricKey]: 'Unsaved scorecard changes' }))
+    setState(current => ({
+      ...current,
+      [selectedMetricKey]: { metrics: { ...current[selectedMetricKey]?.metrics, [key]: value } },
+    }))
+  }
+  function saveMetrics() {
+    void persist(selectedMetricKey, { metrics })
+  }
   const targets = scorecardTargetsByMonth[month.key] ?? {}
   const autoMetrics: Record<string, number> = {
     targets: liveMetrics.targets,
     opportunities: liveMetrics.opportunities,
     wins: liveMetrics.wins,
   }
-  const resolvedMetrics = { ...metrics, ...autoMetrics }
+  const resolvedMetrics: Record<string, MetricValue> = { ...team, ...autoMetrics }
 
   const funnel = [
-    { label: 'Contact to conversation', value: conversion(metrics.conversations, metrics.contacts) },
-    { label: 'Conversation to opportunity', value: conversion(autoMetrics.opportunities, metrics.conversations) },
+    { label: 'Contact to conversation', value: conversion(team.conversations, team.contacts) },
+    { label: 'Conversation to opportunity', value: conversion(autoMetrics.opportunities, team.conversations) },
     { label: 'Opportunity to proposal', value: conversion(metrics.proposals, autoMetrics.opportunities) },
     { label: 'Proposal to win', value: conversion(autoMetrics.wins, metrics.proposals) },
   ]
 
-  const sixMonthTotals = useMemo(() => {
-    return playbookMonths.reduce<Record<string, number>>((totals, item) => {
-      const itemMetrics = state[metricKey(item.key)]?.metrics ?? {}
-      for (const field of scorecardFields) totals[field.key] = (totals[field.key] ?? 0) + Number(itemMetrics[field.key] || 0)
-      return totals
-    }, {})
-  }, [state])
+  const checks = playbookMonths.reduce((sum, item) =>
+    sum + Number(state[metricKey(item.key)]?.metrics?.checks || 0), 0)
 
   const strategicProgress = [
     { label: 'Named targets', value: liveMetrics.targets, target: 200 },
-    { label: 'Health checks', value: sixMonthTotals.checks ?? 0, target: 24 },
+    { label: 'Health checks', value: checks, target: 24 },
     { label: 'Qualified opportunities', value: liveMetrics.opportunities, target: 30 },
     { label: 'Signed clients', value: liveMetrics.wins, target: 5 },
   ]
@@ -196,15 +199,15 @@ export default function ScorecardWorkspace() {
               <h1 className="mt-4 text-4xl font-black tracking-tight md:text-5xl">Monthly sales scorecard</h1>
               <p className="mt-4 max-w-2xl text-base leading-7 text-stone-300">Compare results with targets, check conversion rates and record what to change next month.</p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link href="/playbook" className="rounded-xl bg-red-600 px-4 py-3 text-sm font-black text-white transition hover:bg-red-500">Back to playbook</Link>
+                <Link href={'/playbook' + period.query} className="rounded-xl bg-red-600 px-4 py-3 text-sm font-black text-white transition hover:bg-red-500">Back to playbook</Link>
                 <Link href="/reports" className="rounded-xl border border-stone-700 px-4 py-3 text-sm font-black text-stone-200 transition hover:border-stone-500">Open operational reports</Link>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
               <HeroMetric label="Active deals" value={liveMetrics.activeDeals} />
               <HeroMetric label="Open pipeline" value={formatCurrency(liveMetrics.openPipelineValue)} />
-              <HeroMetric label="Fields measured" value={`${measuredCount}/${scorecardFields.length}`} />
-              <HeroMetric label="Saved status" value={savingKeys.size ? 'Saving' : savedMessage || 'Ready'} small />
+              <HeroMetric label="Sales fields measured" value={`${measuredCount}/${scorecardFields.length}`} />
+              <HeroMetric label="Saved status" value={status || savedMessage || 'Ready'} small />
             </div>
           </div>
         </div>
@@ -218,14 +221,9 @@ export default function ScorecardWorkspace() {
           </div>
         ) : null}
 
-        <div className="mb-6 flex gap-2 overflow-x-auto rounded-2xl border border-stone-200 bg-white p-3 shadow-sm">
-          {playbookMonths.map((item) => (
-            <button key={item.key} type="button" onClick={() => setSelectedMonth(item.key)} className={`min-w-28 rounded-xl px-4 py-3 text-left transition ${item.key === month.key ? 'bg-stone-950 text-white' : 'bg-stone-50 text-stone-600 hover:bg-red-50 hover:text-red-700'}`}>
-              <span className="block text-sm font-black">{item.shortLabel}</span>
-              <span className={`mt-1 block text-[10px] font-bold uppercase ${item.key === month.key ? 'text-stone-400' : 'text-stone-400'}`}>{item.theme}</span>
-            </button>
-          ))}
-        </div>
+        <PeriodPicker period={period} />
+        <TeamActivity period={period} metrics={metrics} disabled={locked}
+          status={status} onChange={changeMetric} onSave={saveMetrics} />
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="space-y-6">
@@ -234,34 +232,30 @@ export default function ScorecardWorkspace() {
                 <div>
                   <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Monthly actuals</p>
                   <h2 className="mt-2 text-2xl font-black text-stone-950">{month.label}</h2>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-500">Green fields are live CRM snapshots. Enter the remaining results, then save the month.</p>
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-500">Green fields show current CRM totals across all months. Team totals come from the activity above. Enter the remaining monthly results and save.</p>
                 </div>
-                <p className="rounded-full bg-white px-3 py-2 text-xs font-black text-stone-500">Target: {month.target}</p>
+                <p className="rounded-full bg-white px-3 py-2 text-xs font-black text-stone-500">{month.target}</p>
               </div>
 
               <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3 md:p-7">
                 {scorecardFields.map((field) => {
                   const isAutomatic = field.key in autoMetrics
-                  const value = autoMetrics[field.key] ?? metrics[field.key] ?? ''
+                  const combined = isTeamField(month.key, field.key)
+                  const value = resolvedMetrics[field.key] ?? ''
                   const target = targets[field.key]
                   return (
                     <label key={field.key} className={`rounded-2xl border p-4 ${isAutomatic ? 'border-emerald-200 bg-emerald-50' : 'border-stone-200 bg-white'}`}>
                       <span className="flex items-start justify-between gap-3">
                         <span className="text-sm font-black leading-5 text-stone-800">{field.label}</span>
-                        {isAutomatic ? <span className="rounded-full bg-emerald-100 px-2 py-1 text-[9px] font-black uppercase text-emerald-700">Live CRM</span> : null}
+                        {isAutomatic ? <span className="rounded-full bg-emerald-100 px-2 py-1 text-[9px] font-black uppercase text-emerald-700">Live CRM</span> : combined ? <span className="text-[10px] font-black uppercase text-stone-500">Team total</span> : null}
                       </span>
                       <input
                         type="number"
                         min="0"
                         value={value}
-                        readOnly={isAutomatic}
-                        onChange={(event) => {
-                          const nextValue: MetricValue = event.target.value === '' ? '' : Number(event.target.value)
-                          setState((current) => ({
-                            ...current,
-                            [selectedMetricKey]: { metrics: { ...(current[selectedMetricKey]?.metrics ?? {}), [field.key]: nextValue } },
-                          }))
-                        }}
+                        disabled={locked}
+                        readOnly={isAutomatic || combined}
+                        onChange={event => changeMetric(field.key, event.target.value === '' ? '' : Number(event.target.value))}
                         className={`form-input mt-4 text-right text-xl font-black ${isAutomatic ? 'cursor-not-allowed border-emerald-200 bg-white text-emerald-800' : ''}`}
                       />
                       <span className="mt-2 flex items-center justify-between text-xs font-bold text-stone-400">
@@ -274,8 +268,8 @@ export default function ScorecardWorkspace() {
               </div>
 
               <div className="flex flex-col gap-3 border-t border-stone-100 p-5 sm:flex-row sm:items-center sm:justify-between md:px-7">
-                <p className="text-xs font-bold text-stone-400">{loading ? 'Loading scorecard...' : savingKeys.size ? 'Saving changes...' : savedMessage || 'Ready to save'}</p>
-                <button type="button" disabled={savingKeys.has(selectedMetricKey)} onClick={() => void persist(selectedMetricKey, { metrics })} className="rounded-xl bg-stone-950 px-5 py-3 text-sm font-black text-white transition hover:bg-red-600 disabled:opacity-50">Save {month.shortLabel} scorecard</button>
+                <p className="text-xs font-bold text-stone-400">{status || 'Ready to save'}</p>
+                <button type="button" disabled={locked} onClick={saveMetrics} className="rounded-xl bg-stone-950 px-5 py-3 text-sm font-black text-white transition hover:bg-red-600 disabled:opacity-50">Save {month.shortLabel} scorecard</button>
               </div>
             </section>
 
@@ -285,7 +279,7 @@ export default function ScorecardWorkspace() {
                   <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Sales funnel</p>
                   <h2 className="mt-2 text-2xl font-black text-stone-950">Conversion rates by stage</h2>
                 </div>
-                <p className="text-xs font-bold text-stone-400">Blank inputs are excluded</p>
+                <p className="text-xs font-bold text-stone-400">CRM stages use current totals. Missing figures are excluded.</p>
               </div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {funnel.map((item) => <div key={item.label} className="rounded-2xl bg-stone-50 p-4"><p className="text-xs font-bold leading-5 text-stone-500">{item.label}</p><p className="mt-2 text-3xl font-black text-stone-950">{item.value === null ? '—' : `${item.value}%`}</p></div>)}
@@ -294,16 +288,16 @@ export default function ScorecardWorkspace() {
 
             <section className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
               <div className="border-b border-stone-100 p-5 md:p-7">
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Six-month view</p>
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">{period.label}</p>
                 <h2 className="mt-2 text-2xl font-black text-stone-950">Progress by month</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-left text-sm">
-                  <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500"><tr><th className="px-5 py-3">Month</th><th className="px-4 py-3">Contacts</th><th className="px-4 py-3">Conversations</th><th className="px-4 py-3">Checks</th><th className="px-4 py-3">Proposals</th><th className="px-4 py-3">Contract value</th></tr></thead>
+                  <thead className="bg-stone-50 text-[10px] font-black uppercase tracking-wide text-stone-500"><tr><th className="px-5 py-3">Month</th><th className="px-4 py-3">Maya posts</th><th className="px-4 py-3">Ben researched</th><th className="px-4 py-3">#ben added</th><th className="px-4 py-3">Contacts</th><th className="px-4 py-3">Conversations</th><th className="px-4 py-3">Checks</th><th className="px-4 py-3">Proposals</th><th className="px-4 py-3">Contract value</th></tr></thead>
                   <tbody>
                     {playbookMonths.map((item) => {
-                      const row = state[metricKey(item.key)]?.metrics ?? {}
-                      return <tr key={item.key} className="border-t border-stone-100"><td className="px-5 py-4 font-black text-stone-900">{item.label}</td><MetricCell value={row.contacts} /><MetricCell value={row.conversations} /><MetricCell value={row.checks} /><MetricCell value={row.proposals} /><MetricCell value={row.contractValue} currency /></tr>
+                      const row: Record<string, MetricValue> = teamMetrics(state[metricKey(item.key)]?.metrics ?? {})
+                      return <tr key={item.key} className="border-t border-stone-100"><td className="px-5 py-4 font-black text-stone-900">{item.label}</td><MetricCell value={row.mayaPosts} /><MetricCell value={row.benResearched} /><MetricCell value={period.counts[item.key]} /><MetricCell value={row.contacts} /><MetricCell value={row.conversations} /><MetricCell value={row.checks} /><MetricCell value={row.proposals} /><MetricCell value={row.contractValue} currency /></tr>
                     })}
                   </tbody>
                 </table>
@@ -312,20 +306,23 @@ export default function ScorecardWorkspace() {
           </div>
 
           <aside className="space-y-6">
-            <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Six-month outcomes</p>
-              <div className="mt-4 space-y-4">
-                {strategicProgress.map((item) => {
-                  const percent = Math.round((item.value / item.target) * 100)
-                  return <div key={item.label}><div className="flex items-end justify-between gap-3"><div><p className="text-xs font-bold text-stone-500">{item.label}</p><p className="mt-1 text-xl font-black text-stone-950">{item.value} <span className="text-xs text-stone-400">/ {item.target}</span></p></div><span className="text-xs font-black text-red-600">{percent}%</span></div><ProgressBar value={percent} /></div>
-                })}
-              </div>
-            </section>
+            <PlanProgress period={period} state={state} />
+            {period.planKey === 'original' && (
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Six-month outcomes</p>
+                <div className="mt-4 space-y-4">
+                  {strategicProgress.map((item) => {
+                    const percent = Math.round((item.value / item.target) * 100)
+                    return <div key={item.label}><div className="flex items-end justify-between gap-3"><div><p className="text-xs font-bold text-stone-500">{item.label}</p><p className="mt-1 text-xl font-black text-stone-950">{item.value} <span className="text-xs text-stone-400">/ {item.target}</span></p></div><span className="text-xs font-black text-red-600">{percent}%</span></div><ProgressBar value={percent} /></div>
+                  })}
+                </div>
+              </section>
+            )}
 
             <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-red-600">Monthly review</p>
               <h2 className="mt-2 text-xl font-black text-stone-950">Results and next steps</h2>
-              <p className="mt-2 text-xs leading-5 text-stone-500">Which targets did you miss, why, and what will you change next month?</p>
+              <p className="mt-2 text-xs leading-5 text-stone-500">Which of Maya’s topics generated enquiries? Which of Ben’s introductions led to meetings? What will you change next month?</p>
               <textarea rows={8} value={state[selectedReviewKey]?.note ?? ''} onChange={(event) => setState((current) => ({ ...current, [selectedReviewKey]: { note: event.target.value } }))} onBlur={(event) => void persist(selectedReviewKey, { note: event.target.value.trim() })} className="form-input mt-4 resize-y" placeholder="Example: Conversations improved, but too few moved to proposals. Tighten discovery qualification and book proposal reviews before sending documents." />
               <p className="mt-3 text-[10px] font-bold uppercase tracking-wide text-stone-400">Saved when you leave the field</p>
             </section>
@@ -342,7 +339,8 @@ export default function ScorecardWorkspace() {
 }
 
 function conversion(numerator: MetricValue | undefined, denominator: MetricValue | undefined) {
-  const top = Number(numerator || 0)
+  if (numerator === undefined || numerator === '') return null
+  const top = numerator
   const bottom = Number(denominator || 0)
   return bottom > 0 ? Math.round((top / bottom) * 100) : null
 }

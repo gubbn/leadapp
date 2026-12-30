@@ -9,12 +9,16 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import AppHeader from '@/app/components/AppHeader'
 import SourceFilter from '@/app/components/SourceFilter'
+import TeamContact, { TeamDates } from '@/app/components/TeamContact'
 import MarketingPreference from '@/app/campaigns/MarketingPreference'
 import { recordStaffOptOut } from '@/app/campaigns/preferences'
 import { screenTargets } from '@/app/campaigns/screen'
 
 type Contact = {
   id: string
+  company_id: string | null
+  ben_last_contact_date: string | null
+  maya_last_contact_date: string | null
   contact_source: string | null
   first_name: string | null
   last_name: string | null
@@ -34,6 +38,9 @@ type Contact = {
 
 type RawContact = {
   id: string
+  company_id: string | null
+  ben_last_contact_date: string | null
+  maya_last_contact_date: string | null
   contact_source: string | null
   first_name: string | null
   last_name: string | null
@@ -143,11 +150,9 @@ function ContactsContent() {
     setMessage('')
     setErrorMessage('')
 
-    const { data, error } = await supabase
-      .from('contacts')
-      .select(
-        `
+    const fields = `
         id,
+        company_id,
         contact_source,
         first_name,
         last_name,
@@ -165,24 +170,32 @@ function ContactsContent() {
           industry,
           location
         )
-      `,
-      )
+      `
+    const fetchContacts = (columns: string) => supabase
+      .from('contacts')
+      .select(columns)
       .eq('is_active', true)
       .order('created_at', { ascending: false })
+      .overrideTypes<RawContact[], { merge: false }>()
 
+    const result = await fetchContacts('ben_last_contact_date, maya_last_contact_date,' + fields)
+    const { data, error } = result.error?.code === '42703' ? await fetchContacts(fields) : result
     if (error) {
       setErrorMessage(error.message)
       setLoading(false)
       return
     }
 
-    const normalisedContacts = ((data ?? []) as RawContact[]).map((contact) => {
+    const normalisedContacts = (data ?? []).map((contact) => {
       const company = Array.isArray(contact.companies)
         ? contact.companies[0]
         : contact.companies
 
       return {
         id: contact.id,
+        company_id: contact.company_id,
+        ben_last_contact_date: contact.ben_last_contact_date ?? null,
+        maya_last_contact_date: contact.maya_last_contact_date ?? null,
         contact_source: contact.contact_source,
         first_name: contact.first_name,
         last_name: contact.last_name,
@@ -452,6 +465,7 @@ function ContactsContent() {
                       <p className="mt-1 text-sm font-semibold text-stone-700">
                         {contact.company_name || 'No company'}
                       </p>
+                      <TeamDates ben={contact.ben_last_contact_date} maya={contact.maya_last_contact_date} />
 
                       <p className="mt-1 text-sm text-stone-500">
                         {contact.email || 'No email'}
@@ -614,6 +628,18 @@ function ContactsContent() {
                     >
                       Mark contacted today
                     </button>
+
+                    {contact.company_id && (
+                      <TeamContact companyId={contact.company_id} contactId={contact.id} disabled={isSaving}
+                        name={[contact.first_name, contact.last_name].filter(Boolean).join(' ') || contact.email || 'this contact'}
+                        onSaved={receipt => {
+                          setContacts(current => current.map(item => item.id === contact.id ? {
+                            ...item, last_contact_date: receipt.contact_date,
+                            ben_last_contact_date: receipt.ben_date, maya_last_contact_date: receipt.maya_date,
+                          } : item))
+                          setMessage(receipt.logged ? 'Contact recorded for the person and company.' : 'Both records are already up to date.')
+                        }} />
+                    )}
 
                     <button
                       onClick={() => saveContact(contact)}
