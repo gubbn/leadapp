@@ -1,6 +1,5 @@
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabaseClient'
+import PeopleContacted from './PeopleContacted'
 import { monthlyTargets, teamFields, teamMetrics, type Metrics } from './strategy'
 import type { StrategyPeriod } from './StrategyPeriod'
 
@@ -11,35 +10,6 @@ type Props = {
   status: string
   onChange: (key: string, value: number | '') => void
   onSave: () => void
-}
-
-function PeopleContacted({ month }: { month: string }) {
-  const [counts, setCounts] = useState<Record<string, number> | null>()
-  const [revision, setRevision] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    async function load() {
-      const { data, error } = await supabase.rpc('team_contact_counts', { p_month: month + '-01' }).abortSignal(signal)
-      if (!signal.aborted) setCounts(error ? null : Object.fromEntries(
-        (data ?? []).map((row: { agent: string; people: number }) => [row.agent, row.people]),
-      ))
-    }
-    void load()
-    return () => controller.abort()
-  }, [month, revision])
-  return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900">
-      {counts ? <>
-        <span>People contacted this month</span>
-        <span>Maya · {counts.Maya ?? 0}</span>
-        <span>Ben · {counts.Ben ?? 0}</span>
-        <span className="text-xs font-medium">Counted once per person for each agent in Compass.</span>
-      </> : <span>{counts === null ? 'Contact sync unavailable.' : 'Loading confirmed contacts…'}</span>}
-      <button type="button" className="ml-auto text-xs underline" disabled={counts === undefined}
-        onClick={() => { setCounts(undefined); setRevision(value => value + 1) }}>Refresh contacts</button>
-    </div>
-  )
 }
 
 export default function TeamActivity({ period, metrics, disabled, status, onChange, onSave }: Props) {
@@ -119,7 +89,7 @@ export default function TeamActivity({ period, metrics, disabled, status, onChan
         </div>
       </div>
 
-      {month.key <= period.today && <PeopleContacted key={month.key} month={month.key} />}
+      {month.key <= period.today && <PeopleContacted key={month.key} month={month.key} label={month.label} />}
       <h3 className="mt-5 text-base font-black">Team activity</h3>
       <p className="mt-1 text-sm leading-6 text-stone-600">Count each action once. Credit conversations to the original source, even after a handover. Previous entries appear under Other. Subtract any figures you move to Maya or Ben.</p>
       <div className="mt-3 grid grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))] items-center gap-2 text-right text-xs font-bold text-stone-600 sm:gap-x-5 sm:text-sm">

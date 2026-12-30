@@ -253,7 +253,7 @@ const sections: GuideSection[] = [
         <GuideList items={[
           'From December 2026, record Maya’s and Ben’s confirmed work from HQ. The 2027 calendar plans 100 regular posts on each company page and one blog, newsletter and networking pack each month. Record drafts separately from published or delivered work.',
           'Ben’s research target is 20 businesses per active day. Set the pilot days in December. In 2027 Compass defaults to weekdays excluding England and Wales bank holidays. Adjust planned days for time off.',
-          'People contacted this month counts each person once for each agent. For example, two emails and a call from Ben to the same person count as one person reached. Select Refresh contacts after logging a new interaction.',
+          'Under People contacted this month, select Ben’s or Maya’s number to see who they contacted, when and how. Each person appears once, with their recorded activities listed newest first in UK time. Select a company to open its record or Refresh contacts to include new activity.',
           'Enter completed outreach once. Existing values appear under Other. Move any activity you attribute to Maya or Ben out of Other. For a conversation that both worked on, credit the original source.',
           'First contacts and follow-ups combine Ben with Other. Meaningful conversations include Maya, Ben and Other. Record these results separately because a contact date alone cannot tell you whether a conversation happened.',
           'Save activity and scorecard together. Both pages use the same monthly figures. Tick off monthly actions and review the weekly checklist each Friday.',
