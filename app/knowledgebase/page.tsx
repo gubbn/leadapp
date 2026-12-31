@@ -99,7 +99,7 @@ const sections: GuideSection[] = [
     id: 'companies',
     title: '5. Companies and contacts',
     summary: 'Maintain the account record and relationship history.',
-    keywords: 'companies contacts edit filters source prospecting location website domain activity details dnc last contact date sync Ben and Maya HQ email call meeting',
+    keywords: 'companies contacts edit filters source prospecting location website domain activity details dnc last contact date sync Ben and Maya HQ email call meeting newsletter Marketing Sent Items',
     content: (
       <>
         <p><LinkText href="/companies">Companies</LinkText> is the master account list. Search and filter by relationship, DNC, industry and location, including Unknown.</p>
@@ -122,10 +122,11 @@ const sections: GuideSection[] = [
           Ben’s newly added prospects can be inactive, so look on the company record if a person is missing from the active list.
         </p>
         <GuideList items={[
-          'Confirmed HQ activity updates the person and their linked company together. Compass keeps the latest date for each and preserves any earlier activity by Maya.',
-          'Check the company activity timeline for details. Repeat entries for the same person, agent, channel and UK day appear once.',
+          'Compass keeps the latest contact date for the person and their linked company. The company activity timeline shows sales contacts once per person, agent, channel and UK day.',
           'The HQ mail worker can sync Ben’s verified Sent Items for the matching recipients, including copied contacts. Research, adding a prospect, drafting, approving and queuing a message do not count as contact.',
-          'Maya handles marketing. Record her content and enquiries in the Monthly plan. A post, newsletter or campaign list cannot establish that Ben contacted someone.',
+          'When newsletter sync is enabled, approve Maya’s subject in HQ before sending from the Microsoft 365 Marketing mailbox. Use the exact approved subject and keep the sent copy in Marketing Sent Items.',
+          'Compass checks the To, Cc and Bcc addresses. Each must match one contact linked to a company. The UK send date updates “Last contact by Maya” on both records. A mailing list address cannot identify individual recipients.',
+          'Newsletters leave sales reminders, the general last-contact date and Ben’s figures unchanged. Continue recording Maya’s newsletter totals and enquiries in the Monthly plan.',
         ]} />
         <h3>Automatic website rule</h3>
         <p>
