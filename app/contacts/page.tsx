@@ -11,14 +11,13 @@ import { loadDirectoryRows } from '@/lib/directoryRows'
 import AppHeader from '@/app/components/AppHeader'
 import FilterResultCount from '@/app/components/FilterResultCount'
 import SourceFilter from '@/app/components/SourceFilter'
-import TeamContact, { TeamDates } from '@/app/components/TeamContact'
+import TeamDates from '@/app/components/TeamDates'
 import MarketingPreference from '@/app/campaigns/MarketingPreference'
 import { recordStaffOptOut } from '@/app/campaigns/preferences'
 import { screenTargets } from '@/app/campaigns/screen'
 
 type Contact = {
   id: string
-  company_id: string | null
   ben_last_contact_date: string | null
   maya_last_contact_date: string | null
   contact_source: string | null
@@ -40,7 +39,6 @@ type Contact = {
 
 type RawContact = {
   id: string
-  company_id: string | null
   ben_last_contact_date: string | null
   maya_last_contact_date: string | null
   contact_source: string | null
@@ -154,7 +152,6 @@ function ContactsContent() {
 
     const fields = `
         id,
-        company_id,
         contact_source,
         first_name,
         last_name,
@@ -196,7 +193,6 @@ function ContactsContent() {
 
       return {
         id: contact.id,
-        company_id: contact.company_id,
         ben_last_contact_date: contact.ben_last_contact_date ?? null,
         maya_last_contact_date: contact.maya_last_contact_date ?? null,
         contact_source: contact.contact_source,
@@ -636,18 +632,6 @@ function ContactsContent() {
                     >
                       Mark contacted today
                     </button>
-
-                    {contact.company_id && (
-                      <TeamContact companyId={contact.company_id} contactId={contact.id} disabled={isSaving}
-                        name={[contact.first_name, contact.last_name].filter(Boolean).join(' ') || contact.email || 'this contact'}
-                        onSaved={receipt => {
-                          setContacts(current => current.map(item => item.id === contact.id ? {
-                            ...item, last_contact_date: receipt.contact_date,
-                            ben_last_contact_date: receipt.ben_date, maya_last_contact_date: receipt.maya_date,
-                          } : item))
-                          setMessage(receipt.logged ? 'Contact recorded for the person and company.' : 'Both records are already up to date.')
-                        }} />
-                    )}
 
                     <button
                       onClick={() => saveContact(contact)}

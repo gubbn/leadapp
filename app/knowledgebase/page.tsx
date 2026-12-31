@@ -116,16 +116,14 @@ const sections: GuideSection[] = [
           'Assigning a county to a location updates every company sharing that village, town or city. This avoids categorising the same place repeatedly.',
           'Contacts should contain the real decision-maker name, role, email and telephone where possible.',
         ]} />
-        <h3>Log contact by Ben or Maya</h3>
+        <h3>Check last contact dates</h3>
         <p>
           Find the person in <LinkText href="/contacts">Contacts</LinkText> or open their company and go to Contacts.
           Ben’s newly added prospects can be inactive, so look on the company record if a person is missing from the active list.
         </p>
-        <Workflow steps={['Select Log Ben or Maya contact', 'Choose Ben or Maya', 'Choose email sent, call completed or meeting held', 'Check the UK date', 'Save to both records']} />
         <GuideList items={[
-          'This records a past interaction. It sends no message, leaves marketing preferences unchanged and keeps inactive contacts inactive.',
-          'Compass updates the selected person and their linked company together. Each shows separate last-contact dates for Ben and Maya. A later date already recorded stays in place. Other people at the company keep their own dates.',
-          'Check the company activity timeline. Repeat entries for the same person, agent, channel and UK day appear once. If a save fails, check the company link and date before retrying.',
+          'Confirmed HQ activity updates the person and their linked company together. Compass keeps the latest date for each and preserves any earlier activity by Maya.',
+          'Check the company activity timeline for details. Repeat entries for the same person, agent, channel and UK day appear once.',
           'The HQ mail worker can sync Ben’s verified Sent Items for the matching recipients, including copied contacts. Research, adding a prospect, drafting, approving and queuing a message do not count as contact.',
           'Maya handles marketing. Record her content and enquiries in the Monthly plan. A post, newsletter or campaign list cannot establish that Ben contacted someone.',
         ]} />

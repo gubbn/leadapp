@@ -10,7 +10,7 @@ import ApprovedQuoteBadge from '@/app/components/ApprovedQuoteBadge'
 import Revenue from '@/app/customers/Revenue'
 import CompanyLookupLinks from '@/app/components/CompanyLookupLinks'
 import ContactEmailField from '@/app/components/ContactEmailField'
-import TeamContact, { TeamDates } from '@/app/components/TeamContact'
+import TeamDates from '@/app/components/TeamDates'
 import CompanyMaintenanceVisits from './CompanyMaintenanceVisits'
 import CompanyNotes from './CompanyNotes'
 import CompanyWarranties from './CompanyWarranties'
@@ -95,12 +95,6 @@ export default function CompanyDetailPage() {
   const [managingContact, setManagingContact] = useState<ContactRow | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
-  // Existing detail-page loader is intentionally triggered when the route id changes.
-  useEffect(() => {
-    loadCompany()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId])
-
   const relationshipStatus = useMemo(() => {
     if (hasCustomerCompanyTag(company?.tags)) return 'customer'
     const manualStatus = company ? getManualRelationshipStatus(company) : null
@@ -163,159 +157,162 @@ export default function CompanyDetailPage() {
     )
   }, [company, contacts, networkingAttendees])
 
-  async function loadCompany() {
-    setLoading(true)
-    setErrorMessage('')
-    setWarningMessage('')
+  useEffect(() => {
+    async function loadCompany() {
+      setLoading(true)
+      setErrorMessage('')
+      setWarningMessage('')
 
-    const warnings: string[] = []
+      const warnings: string[] = []
 
+      const [allowed, { data: companyData, error: companyError }] = await Promise.all([
+        canManageInternalCompanies(supabase),
+        supabase.from('companies').select('*').eq('id', companyId).maybeSingle(),
+      ])
+      setInternalAccess(allowed)
+      if (companyError || !companyData || (!allowed && hasInternalCompanyTag(companyData.tags))) {
+        setCompany(null)
+        if (companyError) setErrorMessage('Company details could not be loaded.')
+        setLoading(false)
+        return
+      }
 
-    const [allowed, { data: companyData, error: companyError }] = await Promise.all([
-      canManageInternalCompanies(supabase),
-      supabase.from('companies').select('*').eq('id', companyId).maybeSingle(),
-    ])
-    setInternalAccess(allowed)
-    if (companyError || !companyData || (!allowed && hasInternalCompanyTag(companyData.tags))) {
-      setCompany(null)
-      if (companyError) setErrorMessage('Company details could not be loaded.')
-      setLoading(false)
-      return
-    }
+      setCompany(companyData as CompanyRow)
 
-    setCompany(companyData as CompanyRow)
+      const [dealsResult, tasksResult, activitiesResult, quotesResult] = await Promise.all([
+        supabase
+          .from('deals')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('updated_at', { ascending: false }),
+        supabase
+          .from('crm_tasks')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('due_date', { ascending: true, nullsFirst: false }),
+        supabase
+          .from('crm_activities')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('occurred_at', { ascending: false }),
+        supabase
+          .from('quotes')
+          .select('id,quote_number,status,issued_on,chase_due_date,one_off_value,subscription_value')
+          .eq('company_id', companyId)
+          .order('issued_on', { ascending: false }),
+      ])
 
-    const [dealsResult, tasksResult, activitiesResult, quotesResult] = await Promise.all([
-      supabase
-        .from('deals')
-        .select('*')
-        .eq('company_id', companyId)
-        .order('updated_at', { ascending: false }),
-      supabase
-        .from('crm_tasks')
-        .select('*')
-        .eq('company_id', companyId)
-        .order('due_date', { ascending: true, nullsFirst: false }),
-      supabase
-        .from('crm_activities')
-        .select('*')
-        .eq('company_id', companyId)
-        .order('occurred_at', { ascending: false }),
-      supabase
-        .from('quotes')
-        .select('id,quote_number,status,issued_on,chase_due_date,one_off_value,subscription_value')
-        .eq('company_id', companyId)
-        .order('issued_on', { ascending: false }),
-    ])
+      if (dealsResult.error) warnings.push(`Deals could not be loaded: ${dealsResult.error.message}`)
+      if (tasksResult.error) warnings.push(`Tasks could not be loaded: ${tasksResult.error.message}`)
+      if (activitiesResult.error) warnings.push(`Activities could not be loaded: ${activitiesResult.error.message}`)
+      if (quotesResult.error) warnings.push(`Quotes could not be loaded: ${quotesResult.error.message}`)
+      setDeals((dealsResult.data ?? []) as DbRow[])
+      setTasks((tasksResult.data ?? []) as DbRow[])
+      setActivities((activitiesResult.data ?? []) as DbRow[])
+      setQuotes((quotesResult.data ?? []) as DbRow[])
 
-    if (dealsResult.error) warnings.push(`Deals could not be loaded: ${dealsResult.error.message}`)
-    if (tasksResult.error) warnings.push(`Tasks could not be loaded: ${tasksResult.error.message}`)
-    if (activitiesResult.error) warnings.push(`Activities could not be loaded: ${activitiesResult.error.message}`)
-    if (quotesResult.error) warnings.push(`Quotes could not be loaded: ${quotesResult.error.message}`)
-    setDeals((dealsResult.data ?? []) as DbRow[])
-    setTasks((tasksResult.data ?? []) as DbRow[])
-    setActivities((activitiesResult.data ?? []) as DbRow[])
-    setQuotes((quotesResult.data ?? []) as DbRow[])
-
-    const { data: contactData, error: contactsError } = await supabase
-      .from('contacts')
-      .select('*')
-      .eq('company_id', companyId)
-
-    if (contactsError) {
-      warnings.push(`Contacts could not be loaded: ${contactsError.message}`)
-      setContacts([])
-    } else {
-      setContacts(
-        ((contactData ?? []) as DbRow[])
-          .filter(isRowWithId)
-          .map((row) => row as ContactRow)
-          .sort((a, b) => getContactName(a).localeCompare(getContactName(b))),
-      )
-    }
-
-    const { data: networkingAttendeeData, error: networkingAttendeesError } = await supabase
-      .from('networking_attendees')
-      .select('event_id,contact_id,raw_email,raw_name,raw_company')
-
-    if (networkingAttendeesError) {
-      warnings.push(`Meeting counts could not be loaded: ${networkingAttendeesError.message}`)
-      setNetworkingAttendees([])
-    } else {
-      setNetworkingAttendees((networkingAttendeeData ?? []) as MeetingAttendeeIdentity[])
-    }
-
-    const { data: campaignCompanyData, error: campaignCompanyError } =
-      await supabase
-        .from('campaign_companies')
+      const { data: contactData, error: contactsError } = await supabase
+        .from('contacts')
         .select('*')
         .eq('company_id', companyId)
 
-    if (campaignCompanyError) {
-      warnings.push(
-        `Campaign history could not be loaded: ${campaignCompanyError.message}`,
-      )
-      setCampaignHistory([])
-      setWarningMessage(warnings.join(' '))
-      setLoading(false)
-      return
-    }
-
-    const campaignCompanyRows = ((campaignCompanyData ?? []) as DbRow[])
-      .filter(isRowWithId)
-      .map((row) => row as CampaignHistoryRow)
-
-    const campaignIds = Array.from(
-      new Set(
-        campaignCompanyRows
-          .map((row) => getString(row, ['campaign_id']))
-          .filter(Boolean),
-      ),
-    )
-
-    let campaignsById = new Map<string, DbRow>()
-
-    if (campaignIds.length > 0) {
-      const { data: campaignData, error: campaignsError } = await supabase
-        .from('campaigns')
-        .select('*')
-        .in('id', campaignIds)
-
-      if (campaignsError) {
-        warnings.push(`Campaign names could not be loaded: ${campaignsError.message}`)
+      if (contactsError) {
+        warnings.push(`Contacts could not be loaded: ${contactsError.message}`)
+        setContacts([])
       } else {
-        campaignsById = new Map(
-          ((campaignData ?? []) as DbRow[])
-            .map((campaign) => [getString(campaign, ['id']), campaign])
-            .filter(([id]) => Boolean(id)) as [string, DbRow][],
+        setContacts(
+          ((contactData ?? []) as DbRow[])
+            .filter(isRowWithId)
+            .map((row) => row as ContactRow)
+            .sort((a, b) => getContactName(a).localeCompare(getContactName(b))),
         )
       }
+
+      const { data: networkingAttendeeData, error: networkingAttendeesError } = await supabase
+        .from('networking_attendees')
+        .select('event_id,contact_id,raw_email,raw_name,raw_company')
+
+      if (networkingAttendeesError) {
+        warnings.push(`Meeting counts could not be loaded: ${networkingAttendeesError.message}`)
+        setNetworkingAttendees([])
+      } else {
+        setNetworkingAttendees((networkingAttendeeData ?? []) as MeetingAttendeeIdentity[])
+      }
+
+      const { data: campaignCompanyData, error: campaignCompanyError } =
+        await supabase
+          .from('campaign_companies')
+          .select('*')
+          .eq('company_id', companyId)
+
+      if (campaignCompanyError) {
+        warnings.push(
+          `Campaign history could not be loaded: ${campaignCompanyError.message}`,
+        )
+        setCampaignHistory([])
+        setWarningMessage(warnings.join(' '))
+        setLoading(false)
+        return
+      }
+
+      const campaignCompanyRows = ((campaignCompanyData ?? []) as DbRow[])
+        .filter(isRowWithId)
+        .map((row) => row as CampaignHistoryRow)
+
+      const campaignIds = Array.from(
+        new Set(
+          campaignCompanyRows
+            .map((row) => getString(row, ['campaign_id']))
+            .filter(Boolean),
+        ),
+      )
+
+      let campaignsById = new Map<string, DbRow>()
+
+      if (campaignIds.length > 0) {
+        const { data: campaignData, error: campaignsError } = await supabase
+          .from('campaigns')
+          .select('*')
+          .in('id', campaignIds)
+
+        if (campaignsError) {
+          warnings.push(`Campaign names could not be loaded: ${campaignsError.message}`)
+        } else {
+          campaignsById = new Map(
+            ((campaignData ?? []) as DbRow[])
+              .map((campaign) => [getString(campaign, ['id']), campaign])
+              .filter(([id]) => Boolean(id)) as [string, DbRow][],
+          )
+        }
+      }
+
+      const historyWithCampaigns = campaignCompanyRows
+        .map((history) => {
+          const campaignId = getString(history, ['campaign_id'])
+
+          return {
+            ...history,
+            campaign: campaignId ? campaignsById.get(campaignId) || null : null,
+          }
+        })
+        .sort((a, b) => {
+          const aDate =
+            getString(a, ['created_at']) ||
+            getString(a.campaign || {}, ['created_at'])
+          const bDate =
+            getString(b, ['created_at']) ||
+            getString(b.campaign || {}, ['created_at'])
+
+          return bDate.localeCompare(aDate)
+        })
+
+      setCampaignHistory(historyWithCampaigns)
+      setWarningMessage(warnings.join(' '))
+      setLoading(false)
     }
 
-    const historyWithCampaigns = campaignCompanyRows
-      .map((history) => {
-        const campaignId = getString(history, ['campaign_id'])
-
-        return {
-          ...history,
-          campaign: campaignId ? campaignsById.get(campaignId) || null : null,
-        }
-      })
-      .sort((a, b) => {
-        const aDate =
-          getString(a, ['created_at']) ||
-          getString(a.campaign || {}, ['created_at'])
-        const bDate =
-          getString(b, ['created_at']) ||
-          getString(b.campaign || {}, ['created_at'])
-
-        return bDate.localeCompare(aDate)
-      })
-
-    setCampaignHistory(historyWithCampaigns)
-    setWarningMessage(warnings.join(' '))
-    setLoading(false)
-  }
+    void loadCompany()
+  }, [companyId])
 
   return (
     <main className="min-h-screen bg-stone-100 text-stone-900">
@@ -511,12 +508,12 @@ export default function CompanyDetailPage() {
               </section>
             </div>
 
-            <CompanyNotes key={company.id} companyId={company.id} notes={company.account_notes}
+            <CompanyNotes key={`notes-${company.id}`} companyId={company.id} notes={company.account_notes}
               onSaved={(accountNotes) => setCompany((current) => current?.id === company.id
                 ? { ...current, account_notes: accountNotes }
                 : current)} />
 
-            <CompanyMaintenanceVisits key={company.id} companyId={company.id} canAddVisits={relationshipStatus === 'customer' || isInternalCompany} warrantyRevision={warrantyRevision} />
+            <CompanyMaintenanceVisits key={`visits-${company.id}`} companyId={company.id} canAddVisits={relationshipStatus === 'customer' || isInternalCompany} warrantyRevision={warrantyRevision} />
 
             <CompanyWarranties key={`warranties-${company.id}`} companyId={company.id} companyName={getCompanyName(company) || 'Unnamed company'}
               onWarrantyAdded={() => setWarrantyRevision((current) => current + 1)} />
@@ -818,14 +815,6 @@ export default function CompanyDetailPage() {
                             >
                               Manage
                             </button>
-                            <div className="mt-2">
-                              <TeamContact companyId={company.id} contactId={contact.id}
-                                name={getContactName(contact) || getContactEmail(contact) || 'this contact'}
-                                onSaved={receipt => {
-                                  setSuccessMessage(receipt.logged ? 'Contact recorded for the person and company.' : 'Both records are already up to date.')
-                                  void loadCompany()
-                                }} />
-                            </div>
                           </td>
                         </tr>
                       ))
