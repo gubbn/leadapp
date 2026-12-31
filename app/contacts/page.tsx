@@ -7,7 +7,9 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
+import { loadDirectoryRows } from '@/lib/directoryRows'
 import AppHeader from '@/app/components/AppHeader'
+import FilterResultCount from '@/app/components/FilterResultCount'
 import SourceFilter from '@/app/components/SourceFilter'
 import TeamContact, { TeamDates } from '@/app/components/TeamContact'
 import MarketingPreference from '@/app/campaigns/MarketingPreference'
@@ -94,7 +96,7 @@ function ContactsContent() {
 
   const [contacts, setContacts] = useState<Contact[]>([])
   const [optedOut, setOptedOut] = useState<string[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [search, setSearch] = useState(searchParams.get('company') ?? '')
@@ -146,7 +148,7 @@ function ContactsContent() {
   }, [contacts])
 
   async function loadContacts() {
-    setLoading(true)
+    setLoadStatus('loading')
     setMessage('')
     setErrorMessage('')
 
@@ -171,18 +173,19 @@ function ContactsContent() {
           location
         )
       `
-    const fetchContacts = (columns: string) => supabase
+    const fetchContacts = (columns: string) => loadDirectoryRows((from, to) => supabase
       .from('contacts')
-      .select(columns)
+      .select(columns, { count: 'exact' })
       .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .overrideTypes<RawContact[], { merge: false }>()
+      .order('created_at', { ascending: false }).order('id')
+      .range(from, to)
+      .overrideTypes<RawContact[], { merge: false }>())
 
     const result = await fetchContacts('ben_last_contact_date, maya_last_contact_date,' + fields)
     const { data, error } = result.error?.code === '42703' ? await fetchContacts(fields) : result
     if (error) {
       setErrorMessage(error.message)
-      setLoading(false)
+      setLoadStatus('error')
       return
     }
 
@@ -219,7 +222,7 @@ function ContactsContent() {
       setOptedOut(normalisedContacts.filter((_, i) => checks[i].optedOut).map(c => c.id))
     } catch { setErrorMessage('Could not check marketing opt-outs. Refresh before using this list.') }
     setContacts(normalisedContacts)
-    setLoading(false)
+    setLoadStatus('ready')
   }
 
   function updateLocalContact(
@@ -337,9 +340,10 @@ function ContactsContent() {
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
-              <h2 className="text-xl font-black text-stone-950">
-                Contact filters
-              </h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-xl font-black text-stone-950">Contact filters</h2>
+                <FilterResultCount count={filteredContacts.length} status={loadStatus} />
+              </div>
 
               <p className="mt-1 text-sm text-stone-500">
                 Search by name, company, email, industry, role or location.
@@ -413,7 +417,11 @@ function ContactsContent() {
           )}
         </div>
 
-        {loading ? (
+        {loadStatus === 'error' ? (
+          <button type="button" className="mt-4 text-sm font-bold text-red-700 underline" onClick={loadContacts}>
+            Retry loading contacts
+          </button>
+        ) : loadStatus === 'loading' ? (
           <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-500 shadow-sm">
             Loading contacts...
           </div>

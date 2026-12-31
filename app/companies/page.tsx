@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
+import { loadDirectoryRows } from '@/lib/directoryRows'
 import AppHeader from '@/app/components/AppHeader'
+import FilterResultCount from '@/app/components/FilterResultCount'
 import SourceFilter from '@/app/components/SourceFilter'
 import { cleanOutcome, noFurtherContact } from '@/lib/relationship'
 import {
@@ -72,10 +74,24 @@ type RelationshipFilter =
 
 type DncFilter = 'all' | 'dnc' | 'not-dnc'
 
+function countRelationships(rows: CompanyView[]) {
+  const counts: Record<RelationshipStatus, number> = {
+    prospect: 0, customer: 0, quoted: 0, bounced: 0, negative: 0, 'no-answer': 0, other: 0,
+  }
+  for (const company of rows) counts[getRelationshipStatus(company)]++
+  return counts
+}
+
+function loadRows(table: 'companies' | 'contacts' | 'campaigns' | 'campaign_companies') {
+  return loadDirectoryRows<DbRow>((from, to) =>
+    supabase.from(table).select('*', { count: 'exact' }).order('id').range(from, to),
+  )
+}
+
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState<CompanyView[]>([])
   const [internalAccess, setInternalAccess] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [warningMessage, setWarningMessage] = useState('')
@@ -111,24 +127,7 @@ export default function CompaniesPage() {
     ).sort()
   }, [companies])
 
-  const relationshipCounts = useMemo(() => {
-    const counts: Record<RelationshipStatus, number> = {
-      prospect: 0,
-      customer: 0,
-      quoted: 0,
-      bounced: 0,
-      negative: 0,
-      'no-answer': 0,
-      other: 0,
-    }
-
-    companies.forEach((company) => {
-      const status = getRelationshipStatus(company)
-      counts[status] += 1
-    })
-
-    return counts
-  }, [companies])
+  const directoryCounts = useMemo(() => countRelationships(companies), [companies])
 
   const dncCount = useMemo(() => {
     return companies.filter((company) => getCompanyDnc(company.raw)).length
@@ -239,12 +238,14 @@ export default function CompaniesPage() {
     selectedLocations,
   ])
 
+  const relationshipCounts = useMemo(() => countRelationships(filteredCompanies), [filteredCompanies])
+
   const editingCompany = editingId
     ? companies.find((company) => company.id === editingId) || null
     : null
 
   async function loadCompanies() {
-    setLoading(true)
+    setLoadStatus('loading')
     setMessage('')
     setErrorMessage('')
     setWarningMessage('')
@@ -253,13 +254,13 @@ export default function CompaniesPage() {
 
     const [allowed, { data: companyData, error: companyError }] = await Promise.all([
       canManageInternalCompanies(supabase),
-      supabase.from('companies').select('*'),
+      loadRows('companies'),
     ])
     setInternalAccess(allowed)
 
     if (companyError) {
       setErrorMessage(companyError.message)
-      setLoading(false)
+      setLoadStatus('error')
       return
     }
 
@@ -271,9 +272,7 @@ export default function CompaniesPage() {
     let contactRows: ContactRow[] = []
     let campaignHistoryRows: CampaignHistoryRow[] = []
     let campaignRows: DbRow[] = []
-    const { data: contactsData, error: contactsError } = await supabase
-      .from('contacts')
-      .select('*')
+    const { data: contactsData, error: contactsError } = await loadRows('contacts')
 
     if (contactsError) {
       warnings.push(`Contacts could not be loaded: ${contactsError.message}`)
@@ -283,9 +282,7 @@ export default function CompaniesPage() {
         .map((row) => row as ContactRow)
     }
 
-    const { data: campaignsData, error: campaignsError } = await supabase
-      .from('campaigns')
-      .select('*')
+    const { data: campaignsData, error: campaignsError } = await loadRows('campaigns')
 
     if (campaignsError) {
       warnings.push(
@@ -303,7 +300,7 @@ export default function CompaniesPage() {
     })
 
     const { data: campaignCompanyData, error: campaignCompanyError } =
-      await supabase.from('campaign_companies').select('*')
+      await loadRows('campaign_companies')
 
     if (campaignCompanyError) {
       warnings.push(
@@ -357,7 +354,7 @@ export default function CompaniesPage() {
 
     setCompanies(companyViews)
     setWarningMessage(warnings.join(' '))
-    setLoading(false)
+    setLoadStatus('ready')
   }
 
   useEffect(() => {
@@ -580,14 +577,14 @@ export default function CompaniesPage() {
 
           <SummaryCard
             label="Customers"
-            value={relationshipCounts.customer}
-            urgent={relationshipCounts.customer > 0}
+            value={directoryCounts.customer}
+            urgent={directoryCounts.customer > 0}
           />
 
           <SummaryCard
             label="Quoted"
-            value={relationshipCounts.quoted}
-            urgent={relationshipCounts.quoted > 0}
+            value={directoryCounts.quoted}
+            urgent={directoryCounts.quoted > 0}
           />
 
           <SummaryCard
@@ -600,9 +597,10 @@ export default function CompaniesPage() {
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
-              <h2 className="text-xl font-black text-stone-950">
-                Company filters
-              </h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-xl font-black text-stone-950">Company filters</h2>
+                <FilterResultCount count={filteredCompanies.length} status={loadStatus} />
+              </div>
 
               <p className="mt-1 text-sm text-stone-500">
                 Relationship can now be updated directly. If no manual value is
@@ -746,6 +744,9 @@ export default function CompaniesPage() {
               value={relationshipCounts['no-answer']}
               tone="neutral"
             />
+            {relationshipCounts.other > 0 && (
+              <CountPill label="Other" value={relationshipCounts.other} tone="neutral" />
+            )}
           </div>
 
           {message ? (
@@ -915,10 +916,12 @@ export default function CompaniesPage() {
               Companies table
             </h2>
 
-            <p className="mt-1 text-sm text-stone-500">
-              Showing {filteredCompanies.length} of {companies.length}{' '}
-              companies.
-            </p>
+            {loadStatus === 'ready' && (
+              <p className="mt-1 text-sm text-stone-500">
+                Showing {filteredCompanies.length.toLocaleString('en-GB')} of {companies.length.toLocaleString('en-GB')}{' '}
+                {companies.length === 1 ? 'company' : 'companies'}.
+              </p>
+            )}
           </div>
 
           <div className="overflow-x-auto">
@@ -939,7 +942,15 @@ export default function CompaniesPage() {
               </thead>
 
               <tbody>
-                {loading ? (
+                {loadStatus === 'error' ? (
+                  <tr>
+                    <td colSpan={10} className="p-5">
+                      <button type="button" className="font-bold text-red-700 underline" onClick={loadCompanies}>
+                        Retry loading companies
+                      </button>
+                    </td>
+                  </tr>
+                ) : loadStatus === 'loading' ? (
                   <tr>
                     <td className="px-4 py-5 text-stone-500" colSpan={10}>
                       Loading companies...
